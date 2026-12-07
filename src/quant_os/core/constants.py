@@ -23,11 +23,15 @@ PERIODS_PER_YEAR: Final[dict[str, int]] = {
 MAX_FFILL_DAYS: Final[int] = 5
 MIN_COVERAGE: Final[float] = 0.95
 
+# §4.3 / Rev 1 R2: default covariance estimation window (sessions)
+DEFAULT_COV_WINDOW: Final[int] = TRADING_DAYS
+
 # §5 Numerical precision
 RTOL: Final[float] = 1e-9
 ATOL: Final[float] = 1e-12
 WEIGHT_SUM_TOL: Final[float] = 1e-8
 WEIGHT_ZERO_THRESHOLD: Final[float] = 1e-6
 PSD_REL_TOL: Final[float] = 1e-10
+VAR_FLOOR: Final[float] = 1e-14  # Rev 1 R1: daily variance at or below this is degenerate
 CONDITION_NUMBER_WARN: Final[float] = 1e10
 DEFAULT_SEED: Final[int] = 42

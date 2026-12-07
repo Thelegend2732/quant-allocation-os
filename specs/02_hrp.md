@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §13) |
+| Status | **APPROVED — 2026-12-07** (decisions in §13) · Rev 1 (§14) **APPROVED — 2026-12-07** |
 | Packages | `quant_os.risk` (covariance → correlation → distance), `quant_os.optimizers` (HRP), `quant_os.viz` (Plotly figures, new — Q6), `scripts/` (Phase 0 runner) |
 | Depends on | Spec 00 (global conventions), Spec 01 (`load_returns`, `ReturnPanel`) |
 | Delivery | **Phase 0** — closes the vertical slice: data lake → covariance → HRP → Plotly chart |
@@ -288,3 +288,12 @@ All open questions of §12 resolved by the project owner on 2026-12-07, **each p
 | Q8 | Strict history: `load_returns(as_of=t_k)` at every rebalance date. |
 
 Also approved: runtime dependencies `scipy`, `plotly`; dev dependency `skfolio`; `reports/` git-ignored.
+
+## 14. Revision 1 — implementation findings (APPROVED 2026-12-07)
+
+Raised while implementing. Neither changes the algorithm or any approved decision; both correct claims about **tests**.
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §7.1 P3 | Drop the second clause ("checked on the internal core *without* the E8 canonical sort … the algorithm itself is order-free"). It is **false**: the leaf order of `leaves_list` depends on input indices, and bisection by halves depends on the leaf order, so the paper's HRP is *not* permutation invariant by itself. Replaced by: (a) the public `hrp_weights` is exactly invariant thanks to E8 (unchanged, holds to 1e-12); (b) the core's **tree** is invariant: the cophenetic distance matrix of the linkage is equivariant under permutation on tie-free inputs. | Random 6-asset Σ, seed 42: core weights differ by 0.125 under a permutation; leaf orders `A F D E B C` vs `A F E D B C`. |
+| R2 | §7.4 | The `skfolio` reference config is `HierarchicalRiskParity(distance_estimator=PearsonDistance(), seriation_estimator=HierarchicalSeriation(HierarchicalClustering(linkage_method=SINGLE), optimal_ordering=False))`, with return columns passed in canonical (sorted) order. `skfolio` 1.15 applies optimal leaf ordering by default, which changes the bisection halves. | With that config, max abs weight difference ≤ 6e-17 on 5 random universes; with skfolio defaults, 0.27. |

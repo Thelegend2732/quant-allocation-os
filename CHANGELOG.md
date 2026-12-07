@@ -9,6 +9,12 @@ All notable changes to this project are documented here. Format based on [Keep a
 - Split-ratio check uses a relative `1e-5` tolerance (Spec 01 R8) so vendor-rounded ratios like `3.000003` are recognised as clean.
 
 ### Added
+- Phase 0 vertical slice closed (Spec 02). First real run as of 2026-12-07 (252-session window, single linkage on distance-of-distances): SPY 22.70%, TLT 38.58%, GLD 4.96%, EFA 15.25%, VNQ 18.50%; 251 month-end rebalances 2006-01-31 to 2026-11-30.
+- `quant_os.risk`: point-in-time estimation window with Spec 00 eligibility and complete-case rows, unbiased sample covariance, correlation, correlation distance and distance-of-distances.
+- `quant_os.optimizers.hrp`: Hierarchical Risk Parity (tree clustering, quasi-diagonalization, recursive bisection) with canonical asset ordering, zero-variance policy and risk contributions. Matches `skfolio` to 1e-8.
+- `quant_os.api`: `hrp_allocation` and `hrp_history` (strict `as_of` reload per month-end); `quant_os.viz`: allocation + dendrogram, correlation heatmaps, weights-history figures; `scripts/run_hrp_phase0.py` writes `reports/hrp_phase0.html` and the weights CSV.
+- `quant_os.core`: `ensure_psd` / `condition_number` guards, `NumericalError`, `DegenerateAssetError`, constants `VAR_FLOOR`, `DEFAULT_COV_WINDOW`.
+- Dependencies: `scipy`, `plotly`; dev `skfolio`. 59 new tests (properties, dirty data, look-ahead, skfolio reference).
 - `specs/02_hrp.md` approved: sample covariance on simple returns, correlation distance, Hierarchical Risk Parity (López de Prado 2016), Plotly report. Spec 00 Rev 1 adds `VAR_FLOOR` and `DEFAULT_COV_WINDOW`.
 - First production load (2026-12-07): SPY, TLT, GLD, EFA, VNQ from Tiingo, 2005-01-03 to 2026-12-07. 27,585 vendor rows, 220,680 observations, status `success`, 0 data-quality issues; vendor `adjClose` matches our total return on 100% of day pairs. Phase 0 ingestion and return-computation items done.
 - `quant_os.data`: Tiingo price ingestion with immutable raw Parquet snapshots + manifests, DuckDB processed layer, 8 pre-load quality checks, idempotent upserts with vendor-revision logging, and the point-in-time `load_returns` panel loader.

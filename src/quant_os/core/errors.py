@@ -33,5 +33,20 @@ class IngestionError(QuantOSError):
         self.report = report
 
 
+class NumericalError(QuantOSError):
+    """A matrix violates a numerical contract beyond tolerance (e.g. not PSD, Spec 00 §5)."""
+
+
+class DegenerateAssetError(QuantOSError):
+    """One or more assets have variance ``<= VAR_FLOOR`` (Spec 00 Rev 1 R1).
+
+    ``assets`` lists the offending asset ids.
+    """
+
+    def __init__(self, message: str, assets: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.assets = assets
+
+
 class NumericalWarning(UserWarning):
     """Ill-conditioned or numerically fragile computation (Spec 00 §5)."""

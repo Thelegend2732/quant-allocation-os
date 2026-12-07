@@ -9,10 +9,12 @@ dependencies = [
     "exchange-calendars>=4.13.4",
     "httpx>=0.29.0",
     "numpy>=2.4.6",
+    "plotly>=7.2.0",
     "polars>=2.2.0",
     "pyarrow>=26.0.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "scipy>=1.17.1",
 ]
 
 [build-system]
@@ -27,4 +29,5 @@ dev = [
     "hypothesis>=6.170.32",
     "pytest>=9.2.0",
     "respx>=0.23.1",
+    "skfolio>=1.15.10",
 ]
