@@ -9,6 +9,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - Split-ratio check uses a relative `1e-5` tolerance (Spec 01 R8) so vendor-rounded ratios like `3.000003` are recognised as clean.
 
 ### Added
+- `specs/02_hrp.md` approved: sample covariance on simple returns, correlation distance, Hierarchical Risk Parity (López de Prado 2016), Plotly report. Spec 00 Rev 1 adds `VAR_FLOOR` and `DEFAULT_COV_WINDOW`.
 - First production load (2026-12-07): SPY, TLT, GLD, EFA, VNQ from Tiingo, 2005-01-03 to 2026-12-07. 27,585 vendor rows, 220,680 observations, status `success`, 0 data-quality issues; vendor `adjClose` matches our total return on 100% of day pairs. Phase 0 ingestion and return-computation items done.
 - `quant_os.data`: Tiingo price ingestion with immutable raw Parquet snapshots + manifests, DuckDB processed layer, 8 pre-load quality checks, idempotent upserts with vendor-revision logging, and the point-in-time `load_returns` panel loader.
 - `quant_os.core`: Spec 00 constants, typed errors, return conversions and vectorized total-return construction with the forward-fill policy.

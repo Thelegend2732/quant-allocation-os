@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** |
+| Status | **APPROVED — 2026-12-07** · Rev 1 (§9) **APPROVED — 2026-12-07** |
 | Scope | Every module in `src/quant_os/` |
 | Precedence | Overrides any module spec that contradicts it, unless that spec explicitly states a reviewed exception |
 
@@ -83,6 +83,7 @@ Both are used, each where it is mathematically correct:
 | Equality in tests | `np.testing.assert_allclose(..., rtol=1e-9, atol=1e-12)` for deterministic identities; looser tolerances must be justified in the test. |
 | Weights | Must satisfy `|Σw − 1| ≤ 1e-8` (fully invested) and bounds within `1e-8`. Weights with `|w| < 1e-6` are set to 0 and renormalized **only** at the final output stage. |
 | PSD check | A covariance is valid if `min eigenvalue ≥ −1e-10 · max eigenvalue`. Small negative eigenvalues are clipped to 0 and the matrix re-symmetrized `Σ ← (Σ + Σᵀ)/2`; larger violations raise. |
+| Variance floor | A series with sample variance `σ² ≤ VAR_FLOOR = 1e-14` (daily, decimals) is **degenerate** (zero-variance): correlation is undefined and inverse-variance weighting diverges. Modules must raise or exclude it explicitly, never silently. |
 | Conditioning | Condition number `> 1e10` emits a `NumericalWarning`; inversions use `scipy.linalg.solve` / Cholesky, never `np.linalg.inv`. |
 | Solvers | `cvxpy` problems record solver, status and tolerances; any status other than `optimal` raises `OptimizationError`. |
 | Randomness | Every stochastic function takes a `seed` or `numpy.random.Generator`; no global RNG state. Default seed for examples/tests: `42`. |
@@ -117,3 +118,14 @@ Open questions raised in the draft, resolved by the project owner on 2026-12-07:
 | 5 | Phase 0 ETF universe | **SPY, TLT, GLD, EFA, VNQ** |
 
 Any change to these decisions requires a new revision of this spec and re-approval.
+
+## 9. Revision 1 — constants for risk estimation (APPROVED 2026-12-07)
+
+Raised by Spec 02 (Q7). Minor revision: adds constants, changes no existing rule.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §5 | New constant `VAR_FLOOR = 1e-14`: a series whose daily sample variance is `≤ VAR_FLOOR` is degenerate (constant); consumers raise or exclude it explicitly. |
+| R2 | §4.3 | New constant `DEFAULT_COV_WINDOW = TRADING_DAYS` (252 sessions): default length of covariance estimation windows. `MIN_OBS` defaults to `⌈DEFAULT_COV_WINDOW · MIN_COVERAGE⌉` in Spec 02. |
+
+Both live in `quant_os.core.constants`.

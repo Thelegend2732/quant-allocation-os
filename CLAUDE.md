@@ -38,7 +38,7 @@ Environment and packages are managed **only** with `uv` (`uv add`, `uv run`, `uv
 - Global conventions (base currency, annualization, return type, calendars, NaN policy, numerical precision) live in `specs/00_convenciones_globales.md` and override anything else.
 - Code, docstrings, specs and commit messages in **English**.
 - Type hints everywhere; public functions have NumPy-style docstrings with formulas and units.
-- Pure functions in `core`, `risk`, `optimizers`, `regimes`; I/O only in `data` and `api`.
+- Pure functions in `core`, `risk`, `optimizers`, `regimes`, `viz`; I/O only in `data`, `api` and `scripts/`.
 - Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`). Update `CHANGELOG.md` with each user-visible change.
 
 ## Layout
@@ -53,8 +53,11 @@ src/quant_os/
   optimizers/           HRP, NCO, Black-Litterman, CVaR, Risk Parity, MVO
   simulation/           stress tests, scenario & Monte Carlo engines
   backtest/             walk-forward, CPCV, transaction costs
+  viz/                  pure Plotly figure builders (data in, Figure out, no I/O)
   api/                  stable public entry points
 dashboard/              Streamlit app
+scripts/                runnable entry points (e.g. Phase 0 HRP report)
+reports/                generated HTML/CSV reports, never committed
 tests/math_properties/  property-based tests (hypothesis)
 tests/integration/      end-to-end pipeline tests
 data/raw, data/processed  local data, never committed

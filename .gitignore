@@ -42,6 +42,9 @@ data/processed/*
 *.duckdb.wal
 *.parquet
 
+# --- Generated reports ---
+reports/
+
 # --- Streamlit ---
 .streamlit/secrets.toml
 
