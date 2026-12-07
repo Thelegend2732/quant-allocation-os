@@ -5,6 +5,9 @@ All notable changes to this project are documented here. Format based on [Keep a
 ## [Unreleased]
 
 ### Added
+- `quant_os.data`: Tiingo price ingestion with immutable raw Parquet snapshots + manifests, DuckDB processed layer, 8 pre-load quality checks, idempotent upserts with vendor-revision logging, and the point-in-time `load_returns` panel loader.
+- `quant_os.core`: Spec 00 constants, typed errors, return conversions and vectorized total-return construction with the forward-fill policy.
+- `.env.example` (`TIINGO_API_KEY`), test suite with mocked HTTP (58 tests).
 - `specs/01_data_lake.md` approved: raw/processed layers, Tiingo prices, in-house total return, DuckDB schema, quality checks, point-in-time FRED design.
 - `specs/00_convenciones_globales.md` approved: USD base, 252-day annualization, log/simple return split, NYSE calendar, NaN policy, `float64` precision rules.
 - Project scaffolding: `uv` project (Python 3.11+), `src/quant_os` package layout, test folders, data folders.

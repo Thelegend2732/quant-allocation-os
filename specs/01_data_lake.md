@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** |
+| Status | **APPROVED — 2026-12-07** · Rev 1 (§12) **APPROVED — 2026-12-07** |
 | Package | `quant_os.data` (I/O), `quant_os.core` (pure transforms) |
 | Depends on | Spec 00 (global conventions) |
 | Delivery | §3–§6 prices → **Phase 0**; §7 FRED macro → **Phase 1** |
@@ -202,3 +202,16 @@ Open questions raised in the draft, resolved by the project owner on 2026-12-07:
 | 5 | FRED series | **§7.2 list approved** for Phase 1 |
 
 Any change to these decisions requires a new revision of this spec and re-approval.
+
+## 12. Revision 1 — implementation findings (APPROVED 2026-12-07)
+
+Raised while implementing Phase 0. The code in `src/quant_os/data/` already follows this revision.
+
+| # | Section | Change | Reason |
+|---|---|---|---|
+| R1 | §3.1 | The `adjClose` cross-check compares the vendor-adjusted return with the **vendor-convention return** `R^v_t = C_t·s_t / (C_{t−1} − D_t) − 1`, built from our raw fields; not with our economic `R_t`. Tolerance `1e-6`, match rate `≥ 99.5%` **per asset**, evaluated on consecutive rows of the fetched batch. | Vendors back-adjust CRSP-style (prior prices × `(1 − D/C_{t−1})`), which differs from our reinvest-at-ex-date-close `R_t` by ≈ `d·R + d²` on every ex-dividend day (≈ 1e-4). TLT pays monthly, so ≈ 5% of days would mismatch and every real run would fail the 99.5% gate. The new check still audits that closes, dividends and splits are mutually consistent with the vendor's own adjustment. Our economic `R_t` (§3.1) is unchanged. |
+| R2 | §6 | All checks run on the fetched batch **before** loading (missing sessions within the batch's per-asset date range; extreme returns, stale prices and the cross-check on consecutive batch rows). | Stored `vendor_adj_close` values from earlier runs are on an older adjustment basis, so comparing across runs would raise false mismatches. The 5-session incremental overlap keeps run boundaries covered. |
+| R3 | §8 | `ingest_prices(tickers, start=None, end=None, provider=None, *, settings=None)`: `start=None` means incremental (last stored date − 5 sessions, or 2005-01-03 if the asset has no data yet). `load_returns(..., source="tiingo", settings=None)`. | Incremental mode (§5.1) needs a way to be invoked; `settings` injects paths for tests. |
+| R4 | §8 | `load_returns(as_of=t)` **recomputes** returns from observations dated `≤ t`, rather than filtering the latest `returns_daily`. | Forward-fill decisions depend on whether a later print exists. Filtering would leak hindsight: a 2-day gap ending at `t` would show as filled with zeros. Covered by a test. |
+| R5 | §2 | Manifest file is `{run_id}.manifest.json` next to `{run_id}.parquet`. | One manifest per run, without overwriting. |
+| R6 | §4.3 | `returns_daily` spans each source's first to last observed date on the NYSE calendar. An asset listed later has null rows before listing. | Spec 00 §4.2: leading NaNs are kept, never filled. |

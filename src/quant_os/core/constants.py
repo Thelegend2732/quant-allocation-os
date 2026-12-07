@@ -1,0 +1,33 @@
+"""Global constants defined by Spec 00 (global conventions).
+
+Every module imports these values; none may redefine them as literals.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+# §1 Base currency
+BASE_CURRENCY: Final[str] = "USD"
+
+# §2 Time and annualization
+TRADING_DAYS: Final[int] = 252
+PERIODS_PER_YEAR: Final[dict[str, int]] = {
+    "daily": TRADING_DAYS,
+    "weekly": 52,
+    "monthly": 12,
+    "quarterly": 4,
+}
+
+# §4 Missing data
+MAX_FFILL_DAYS: Final[int] = 5
+MIN_COVERAGE: Final[float] = 0.95
+
+# §5 Numerical precision
+RTOL: Final[float] = 1e-9
+ATOL: Final[float] = 1e-12
+WEIGHT_SUM_TOL: Final[float] = 1e-8
+WEIGHT_ZERO_THRESHOLD: Final[float] = 1e-6
+PSD_REL_TOL: Final[float] = 1e-10
+CONDITION_NUMBER_WARN: Final[float] = 1e10
+DEFAULT_SEED: Final[int] = 42
