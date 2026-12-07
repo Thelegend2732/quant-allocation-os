@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** · Rev 1 (§12) and Rev 2 (§13) **APPROVED — 2026-12-07** |
+| Status | **APPROVED — 2026-12-07** · Rev 1 (§12), Rev 2 (§13) and Rev 3 (§14) **APPROVED — 2026-12-07** |
 | Package | `quant_os.data` (I/O), `quant_os.core` (pure transforms) |
 | Depends on | Spec 00 (global conventions) |
-| Delivery | §3–§6 prices → **Phase 0**; §7 FRED macro → **Phase 1** |
+| Delivery | §3–§6 prices → **Phase 0**; §7 FRED macro → **Phase 1**, superseded by **Spec 03** (Rev 3) |
 
 ---
 
@@ -224,3 +224,14 @@ Evidence: run `01a25279-fdd9-79a4-9faf-6edf3584a713` (27,584 rows, 2005-01-03 �
 |---|---|---|
 | R7 | §3.1, §6 | The `adjClose` cross-check compares the vendor-adjusted return with **our** `R_t = (C_t·s_t + D_t)/C_{t−1} − 1` (the original Rev 0 wording). The R1/R2 mechanics stay: tolerance `1e-6`, match rate `≥ 99.5%` per asset, consecutive rows of the fetched batch. The vendor-convention formula `R^v_t` is removed. |
 | R8 | §6 | Split-ratio check: a ratio `s` is "clean" if `s·q` or `q/s` is within a **relative** `1e-5` of an integer, for some `q ∈ 1..10`. Tiingo publishes EFA's 2005-06-09 3:1 split as `3.000003`. |
+
+## 14. Revision 3 — Phase 1 macro moves to Spec 03 (APPROVED 2026-12-07)
+
+Phase 1 needed far more detail on FRED/ALFRED than §7 holds. It lives in `specs/03_macro_data_lake.md`; this revision only points there.
+
+| # | Section | Change |
+|---|---|---|
+| R9 | §7 | **Superseded by Spec 03 §3–§5.** The visibility rule is `realtime_start ≤ t − 1 calendar day ≤ realtime_end`; the parenthetical "`≤ t − 1 session`" of §7.1 is dropped (it disagreed with the first sentence on weekend releases). |
+| R10 | §7.2 | Registry replaced by Spec 03 §4. `BAMLH0A0HYM2` is removed (FRED serves only a rolling 3-year window since April 2026) and replaced by `BAA10Y`. |
+| R11 | §8 | `ingest_fred` / `load_macro` signatures replaced by Spec 03 §6; adds `load_macro_vintage` and `load_risk_free`. |
+| R12 | §4.1 | `asset_class` values extended with `equity_us_small`, `equity_em`, `rates_short`, `rates_intermediate`, `inflation_linked`, `credit_ig`, `credit_hy`, `credit_em`, `commodity_broad` (Spec 03 §9). |

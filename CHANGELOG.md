@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added
+- `specs/03_macro_data_lake.md` approved (Phase 1): ALFRED point-in-time model (`realtime_start ≤ t−1 day ≤ realtime_end`), pre-vintage backfill rule with `is_lag_assumed`, macro series registry, `load_macro` (realtime / vintage modes), `load_macro_vintage`, `load_risk_free`, data-quality report and a 14-ETF universe. Spec 01 Rev 3 points to it; `BAMLH0A0HYM2` replaced by `BAA10Y` (FRED now serves only 3 years of ICE data).
+- `.env.example`: `FRED_API_KEY` placeholder.
+
 ### Fixed
 - `adjClose` cross-check now compares against our economic total return (Spec 01 R7): Tiingo reinvests dividends at the ex-date close, so the CRSP-style formula of R1 rejected every ex-dividend day.
 - Split-ratio check uses a relative `1e-5` tolerance (Spec 01 R8) so vendor-rounded ratios like `3.000003` are recognised as clean.
