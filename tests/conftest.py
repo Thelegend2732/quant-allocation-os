@@ -1,8 +1,9 @@
 """Shared fixtures: synthetic Tiingo payloads and a mocked Tiingo HTTP API.
 
 No test touches the network. Payloads are generated with numpy (vectorized)
-and follow Tiingo's JSON field names. ``adjClose`` is built with the CRSP-style
-back-adjustment that vendors use, so the cross-check of Spec 01 §3.1 holds.
+and follow Tiingo's JSON field names. ``adjClose`` is a total-return series with
+dividends reinvested at the ex-date close, which is how Tiingo adjusts (verified on
+real data, Spec 01 §13), so the cross-check of Spec 01 §3.1 holds.
 """
 
 from __future__ import annotations
@@ -63,10 +64,10 @@ def make_payload(
     pay = np.arange(div_every, n, div_every)
     div[pay] = div_yield * close[pay - 1]
 
-    prev = np.r_[np.nan, close[:-1]]
-    f = np.ones(n)
-    f[1:] = (1.0 - div[1:] / prev[1:]) / split[1:]
-    suffix = np.r_[np.cumprod(f[::-1])[::-1][1:], 1.0]
+    growth = np.ones(n)
+    growth[1:] = (close[1:] * split[1:] + div[1:]) / close[:-1]
+    tr = np.cumprod(growth)
+    suffix = tr / tr[-1] * close[-1] / close  # adj ends at the last close
     adj = close * suffix
 
     spread = np.abs(rng.normal(0, 0.005, n))

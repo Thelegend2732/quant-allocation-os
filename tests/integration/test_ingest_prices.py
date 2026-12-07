@@ -252,6 +252,18 @@ def test_odd_split_ratio_flagged_clean_one_not(fake_tiingo, provider, settings, 
     assert abs(r["simple_return"][0]) < 0.1
 
 
+def test_vendor_rounded_split_is_not_flagged(fake_tiingo, provider, settings, sessions) -> None:
+    fake_tiingo.data["EFA"] = make_payload(sessions, seed=3, splits={sessions[150]: 3.000003})
+    report = run(settings, provider)
+    assert report.status == "success" and report.issues == {}
+
+
+def test_payload_adj_close_matches_our_returns_exactly(fake_tiingo, provider, settings) -> None:
+    """Spec 01 R7: the cross-check compares vendor adjClose with our economic R_t."""
+    run(settings, provider)
+    assert issues(settings, "adj_close_mismatch").height == 0
+
+
 def test_isolated_adj_close_mismatch_is_a_warning(fake_tiingo, provider, settings) -> None:
     p = fake_tiingo.data["SPY"]
     a = p.filter(pl.col("date").str.starts_with("2020-02-03"))["adjClose"][0]

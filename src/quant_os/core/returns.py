@@ -51,18 +51,6 @@ def log_to_simple(log: npt.ArrayLike) -> FloatArray:
     return np.expm1(np.asarray(log, dtype=np.float64))
 
 
-def vendor_convention_return(
-    close: pl.Expr, prev_close: pl.Expr, dividend: pl.Expr, split_factor: pl.Expr
-) -> pl.Expr:
-    """Return implied by a CRSP-style back-adjusted price series (Spec 01 §3.1, Rev 1).
-
-    ``R^v_t = C_t * s_t / (C_{t-1} - D_t) - 1``
-
-    Used only to audit vendor ``adjClose``; it is *not* our economic return.
-    """
-    return close * split_factor / (prev_close - dividend) - 1.0
-
-
 def total_return_frame(
     observations: pl.DataFrame,
     sessions: pl.Series,

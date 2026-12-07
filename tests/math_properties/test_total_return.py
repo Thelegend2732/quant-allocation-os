@@ -19,8 +19,8 @@ from quant_os.core.returns import (
     log_to_simple,
     simple_to_log,
     total_return_frame,
-    vendor_convention_return,
 )
+from quant_os.data.quality import _clean_split_ratio
 
 DAYS = pl.Series("date", [dt.date(2021, 1, 1) + dt.timedelta(days=i) for i in range(400)])
 
@@ -130,17 +130,14 @@ def test_log_and_simple_columns_consistent(close: np.ndarray) -> None:
     )
 
 
-def test_vendor_convention_matches_crsp_back_adjustment() -> None:
-    close = np.array([100.0, 99.0, 50.0, 51.0])
-    div = np.array([0.0, 1.0, 0.0, 0.0])
-    split = np.array([1.0, 1.0, 2.0, 1.0])
-    prev = np.r_[np.nan, close[:-1]]
-    f = np.r_[1.0, (1 - div[1:] / prev[1:]) / split[1:]]
-    adj = close * np.r_[np.cumprod(f[::-1])[::-1][1:], 1.0]
-    df = pl.DataFrame({"c": close, "d": div, "s": split}).with_columns(
-        vendor_convention_return(pl.col("c"), pl.col("c").shift(1), pl.col("d"), pl.col("s")).alias("v")
-    )
-    np.testing.assert_allclose(df["v"].to_numpy()[1:], adj[1:] / adj[:-1] - 1.0, rtol=1e-12)
+@pytest.mark.parametrize(
+    ("ratio", "clean"),
+    [(2.0, True), (3.0, True), (1.5, True), (0.5, True), (1 / 3, True), (10.0, True),
+     (3.000003, True), (0.4999990, True), (1.37, False), (2.2222, False), (0.0, False), (-2.0, False)],
+)
+def test_split_ratio_cleanliness(ratio: float, clean: bool) -> None:
+    """Spec 01 R8: relative 1e-5 tolerance (Tiingo reports EFA's 3:1 split as 3.000003)."""
+    assert bool(_clean_split_ratio(pl.Series([ratio]))[0]) is clean
 
 
 # ------------------------------------------------------ missing-data policy

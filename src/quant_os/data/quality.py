@@ -12,11 +12,9 @@ from typing import Final
 import numpy as np
 import polars as pl
 
-from quant_os.core.returns import vendor_convention_return
-
 EXTREME_RETURN: Final[float] = 0.25
 STALE_MAX_SESSIONS: Final[int] = 5
-SPLIT_RATIO_TOL: Final[float] = 1e-9
+SPLIT_RATIO_TOL: Final[float] = 1e-5  # relative (Spec 01 R8)
 SPLIT_MAX_DENOMINATOR: Final[int] = 10
 OHLC_REL_TOL: Final[float] = 1e-9
 ADJ_CLOSE_RET_TOL: Final[float] = 1e-6
@@ -52,12 +50,14 @@ def _issues(df: pl.DataFrame, check: str, severity: str, detail: pl.Expr) -> pl.
 
 
 def _clean_split_ratio(s: pl.Series) -> np.ndarray:
-    """True where ``s`` (or ``1/s``) times some q in 1..10 is an integer (e.g. 2, 1.5, 1/3)."""
+    """True where ``s*q`` or ``q/s`` is within a relative ``SPLIT_RATIO_TOL`` of an
+    integer for some q in 1..10 (e.g. 2, 1.5, 1/3, and vendor-rounded 3.000003)."""
     v = s.to_numpy().astype(np.float64)[:, None]
     q = np.arange(1, SPLIT_MAX_DENOMINATOR + 1, dtype=np.float64)[None, :]
     with np.errstate(divide="ignore", invalid="ignore"):
-        ok = np.abs(v * q - np.round(v * q)) <= SPLIT_RATIO_TOL * q
-        ok |= np.abs(q / v - np.round(q / v)) <= SPLIT_RATIO_TOL * q
+        up, down = v * q, q / v
+        ok = np.abs(up - np.round(up)) <= SPLIT_RATIO_TOL * np.abs(up)
+        ok |= np.abs(down - np.round(down)) <= SPLIT_RATIO_TOL * np.abs(down)
     return ok.any(axis=1) & (v[:, 0] > 0)
 
 
@@ -138,7 +138,6 @@ def validate_price_batch(batch: pl.DataFrame, sessions: pl.Series) -> Validation
     split = pl.col("split_factor").fill_null(1.0)
     df_r = df.with_columns(
         ((pl.col("close") * split + div) / prev_close - 1.0).alias("_ret"),
-        vendor_convention_return(pl.col("close"), prev_close, div, split).alias("_ret_v"),
         (pl.col("vendor_adj_close") / pl.col("vendor_adj_close").shift(1).over("asset_id") - 1.0).alias(
             "_ret_adj"
         ),
@@ -161,15 +160,15 @@ def validate_price_batch(batch: pl.DataFrame, sessions: pl.Series) -> Validation
     )
     found.append(_issues(stale, "stale_price", "warn", pl.format("{} sessions unchanged, zero volume", "_len")))
 
-    # 8. Vendor adjClose cross-check (Spec 01 §3.1).
-    xc = df_r.filter(pl.col("_ret_adj").is_not_null() & pl.col("_ret_v").is_not_null())
+    # 8. Vendor adjClose cross-check against our economic return (Spec 01 §3.1, R7).
+    xc = df_r.filter(pl.col("_ret_adj").is_not_null() & pl.col("_ret").is_not_null())
     if xc.height:
-        mism = xc.filter((pl.col("_ret_adj") - pl.col("_ret_v")).abs() > ADJ_CLOSE_RET_TOL)
+        mism = xc.filter((pl.col("_ret_adj") - pl.col("_ret")).abs() > ADJ_CLOSE_RET_TOL)
         found.append(
-            _issues(mism, "adj_close_mismatch", "warn", pl.format("adj={} ours={}", "_ret_adj", "_ret_v"))
+            _issues(mism, "adj_close_mismatch", "warn", pl.format("adj={} ours={}", "_ret_adj", "_ret"))
         )
         per_asset = xc.group_by("asset_id").agg(
-            ((pl.col("_ret_adj") - pl.col("_ret_v")).abs() <= ADJ_CLOSE_RET_TOL).mean().alias("match")
+            ((pl.col("_ret_adj") - pl.col("_ret")).abs() <= ADJ_CLOSE_RET_TOL).mean().alias("match")
         )
         low = per_asset.filter(pl.col("match") < ADJ_CLOSE_MIN_MATCH)
         if low.height:
