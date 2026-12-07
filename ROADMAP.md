@@ -5,8 +5,8 @@ Each phase starts with its specs in `specs/` (Spec-First) and ends with green te
 ## Phase 0 — Vertical-slice MVP
 Goal: prove the full pipeline end to end on a tiny universe.
 - [x] `specs/00_convenciones_globales.md` (global conventions) approved
-- [ ] Ingest daily prices for 5 ETFs (SPY, TLT, GLD, EFA, VNQ) into DuckDB
-- [ ] Return computation per global conventions
+- [x] Ingest daily prices for 5 ETFs (SPY, TLT, GLD, EFA, VNQ) into DuckDB
+- [x] Return computation per global conventions
 - [ ] Sample covariance + Hierarchical Risk Parity (HRP) optimizer
 - [ ] Plotly chart: weights + dendrogram
 - [ ] Dirty-data and property tests for every function above
