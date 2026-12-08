@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §17) · together with Spec 00 Rev 2 · Rev 1 (§18) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-08** (decisions in §17) · together with Spec 00 Rev 2 · Rev 1 (§18) **APPROVED — 2026-12-08** · Rev 2 (§19) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.optimizers` (common contract, constraint engine, baselines, risk budgeting, HERC, NCO, CVaR, HRP adapter), `quant_os.viz.optimizers` (comparison figures), `quant_os.api.allocation` (single date + history), `scripts/` (Phase 3 optimizer report) |
 | Depends on | Spec 00 (conventions), Spec 01/03 (`load_returns`, asset registry with `asset_class`), Spec 02 (`estimation_window`, `Covariance`, `hrp_weights`, `HRPResult`/`HRPHistory`, Rev 2 `clustering_corr`), Spec 04 (`estimate_covariance`, `CovarianceSpec`, `is_singular`, `turnover`), Spec 05 (`historical_var_es`, `component_es`, `fit_copula`/`simulate_returns`) |
 | Delivery | **Phase 3**, roadmap items 1 (NCO), 3 (Mean-CVaR), 4 (Risk Parity / ERC) and 5 (common constraint layer). Item 2 (Black-Litterman) → **Spec 07** (Q1). Also delivers HERC (deferred here by Spec 02 Q3) and ES risk budgeting (announced by Spec 05 §8.5). |
@@ -649,4 +649,16 @@ Revision 1 (R1–R14) approved in full. Open points of §18.1:
 |---|---|
 | F3 | HERC keeps the Raffinot / skfolio default — dynamic two-order-gap cut and **sum** of cluster risks — to preserve exact reference parity; `HERCSpec.n_clusters` stays configurable for a fixed cut. The SHY flip and the resulting turnover are documented behaviour, contained by the `policy` turnover cap. |
 | F4 | NCO under `policy` with `inner="gmv"`: the projection result is accepted as is. `NCOSpec(inner="erc")` is the documented alternative when a less concentrated inner allocation is wanted. |
+
+## 19. Revision 2 — return-model contract for Spec 07 (APPROVED 2026-12-08)
+
+Raised by Spec 07 (§4.5 there, which holds the full text). Additive only: every default is `None` / unchanged, so all Spec 06 results stay bitwise identical.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §4.1 | `OptimizationInputs.returns: ReturnModel \| None = None`; when set, `returns.assets == cov.assets`, `returns.cov_prior == cov.matrix` and `inputs.mu == returns.mu_excess + returns.rf_daily`. |
+| R2 | §4.4 | `AllocationResult.expected: ExpectedReturnReport \| None = None`, filled for every allocator when `inputs.returns` is set. |
+| R3 | §4.5 | `MeanVarianceSpec` joins the `OptimizerSpec` union. |
+| R4 | §10 | `optimization_inputs(mu=...)` also accepts a `ReturnModelSpec` (`"historical"` unchanged); `allocation_histories(..., return_model=...)`. |
+| R5 | §5.6 | Mean-variance (utility, min-variance, max-Sharpe) embeds every constraint natively. |
 
