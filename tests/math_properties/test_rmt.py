@@ -1,0 +1,188 @@
+"""Spec 04 §11.2 M1–M2, R1–R3, T1, D7: Marčenko-Pastur, denoising, detoning."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+import quant_os.risk.rmt as rmt
+from quant_os.core.errors import NumericalError, NumericalWarning
+from quant_os.risk import (
+    CovarianceSpec,
+    DetoneSpec,
+    cov_to_corr,
+    detone,
+    estimate_covariance,
+    fit_mp_sigma2,
+    marchenko_pastur_bounds,
+    marchenko_pastur_pdf,
+    rmt_denoise,
+)
+from quant_os.risk.evaluation import gmv_weights
+from quant_os.risk.rmt import MPFitResult, sorted_eigh, unit_diagonal
+from tests.risk_helpers import factor_returns, make_window
+
+
+def _corr(t: int, n: int, seed: int = 42, k: int = 2) -> np.ndarray:
+    x = factor_returns(t, n, seed, k=k)
+    return cov_to_corr(np.cov(x, rowvar=False))[0]
+
+
+# ------------------------------------------------------------------ M1, M2
+
+
+@pytest.mark.parametrize(("q", "sigma2", "mass"), [(2.0, 1.0, 1.0), (18.0, 1.0, 1.0),
+                                                     (10.0, 0.6, 1.0), (0.5, 1.0, 0.5)])
+def test_m1_mp_density_integrates(q, sigma2, mass) -> None:
+    lo, hi = marchenko_pastur_bounds(q, sigma2)
+    val, _ = quad(lambda v: float(marchenko_pastur_pdf(np.array([v]), q, sigma2)[0]), lo, hi,
+                  limit=200)
+    assert val == pytest.approx(mass, abs=1e-6)
+    assert marchenko_pastur_pdf(np.array([lo - 0.1, hi + 0.1]), q, sigma2).tolist() == [0.0, 0.0]
+
+
+def test_m2_bounds() -> None:
+    lo, hi = marchenko_pastur_bounds(18.0, 1.0)
+    assert lo == pytest.approx(0.584151, abs=1e-6) and hi == pytest.approx(1.526960, abs=1e-6)
+    lo1, hi1 = marchenko_pastur_bounds(1.0, 2.0)
+    assert lo1 == 0.0 and hi1 == pytest.approx(8.0)
+    with pytest.raises(ValueError):
+        marchenko_pastur_bounds(0.0, 1.0)
+
+
+def test_laloux_fit_closed_form() -> None:
+    ev = np.array([5.0, 1.0, 0.5, 0.5])
+    fit = fit_mp_sigma2(ev, 10.0, method="laloux")
+    assert fit.sigma2 == pytest.approx(1e-5)  # 1 − 5/4 < 0 is clipped to the lower bound
+    ev2 = np.array([2.0, 1.0, 0.6, 0.4])
+    assert fit_mp_sigma2(ev2, 10.0, method="laloux").sigma2 == pytest.approx(0.5)
+
+
+# ------------------------------------------------------------------ R1 constant residual
+
+
+def test_r1_constant_residual_reconstruction() -> None:
+    c = _corr(500, 20, k=3)
+    res = rmt_denoise(c, 500 / 20)
+    k = res.n_factors
+    assert k is not None and 1 <= k < 20
+    val, vec = sorted_eigh(c)
+    np.testing.assert_allclose(res.eigenvalues_before, val, rtol=1e-12)
+    lam = val.copy()
+    lam[k:] = val[k:].mean()
+    c_tilde = (vec * lam) @ vec.T
+    assert np.trace(c_tilde) == pytest.approx(20.0, rel=1e-12)  # trace preserved
+    np.testing.assert_allclose(res.corr, unit_diagonal(c_tilde), atol=1e-12)
+    assert np.allclose(np.diag(res.corr), 1.0) and np.linalg.eigvalsh(res.corr)[0] > 0
+    assert (val[:k] > res.fit.lambda_plus).all() and (val[k:] <= res.fit.lambda_plus).all()
+
+
+def test_r1_denoise_makes_singular_correlation_pd() -> None:
+    x = factor_returns(10, 15, seed=1)  # N > T: rank ≤ 9
+    c = cov_to_corr(np.cov(x, rowvar=False))[0]
+    assert np.linalg.eigvalsh(c)[0] < 1e-10
+    res = rmt_denoise(c, 10 / 15, mp_fit="laloux")
+    assert np.linalg.eigvalsh(res.corr)[0] > 0
+
+
+# ------------------------------------------------------------------ R2 targeted shrinkage
+
+
+def test_r2_targeted_shrinkage_limits() -> None:
+    c = _corr(400, 12, k=2)
+    one = rmt_denoise(c, 400 / 12, method="targeted_shrinkage", mp_fit="laloux", alpha=1.0)
+    np.testing.assert_allclose(one.corr, c, atol=1e-12)
+    zero = rmt_denoise(c, 400 / 12, method="targeted_shrinkage", mp_fit="laloux", alpha=0.0)
+    k = zero.n_factors
+    val, vec = sorted_eigh(c)
+    vs, vn = vec[:, :k], vec[:, k:]
+    expected = unit_diagonal((vs * val[:k]) @ vs.T + np.diag(np.diag((vn * val[k:]) @ vn.T)))
+    np.testing.assert_allclose(zero.corr, expected, atol=1e-12)
+    with pytest.raises(ValueError, match="alpha"):
+        rmt_denoise(c, 10.0, alpha=2.0)
+
+
+# ------------------------------------------------------------------ R3 edge rules
+
+
+def test_r3_no_factor_gives_identity() -> None:
+    res = rmt_denoise(np.eye(6), 10.0, mp_fit="laloux")
+    assert res.n_factors == 0
+    np.testing.assert_allclose(res.corr, np.eye(6), atol=1e-14)
+
+
+def test_r3_all_factors_returns_input(monkeypatch) -> None:
+    c = _corr(300, 8)
+    monkeypatch.setattr(rmt, "fit_mp_sigma2", lambda ev, q, method: MPFitResult(
+        sigma2=1e-5, lambda_minus=0.0, lambda_plus=1e-6, method=method, status="patched"))
+    res = rmt.rmt_denoise(c, 300 / 8)
+    assert res.n_factors == 8
+    np.testing.assert_allclose(res.corr, c, atol=1e-12)
+
+
+def test_r3_small_universe_passthrough() -> None:
+    c = _corr(300, 3)
+    with pytest.warns(NumericalWarning, match="skipped"):
+        res = rmt_denoise(c, 100.0)
+    assert res.skipped == "small_n" and res.n_factors is None
+    np.testing.assert_allclose(res.corr, c, atol=1e-12)
+
+
+# ------------------------------------------------------------------ T1 detoning
+
+
+@pytest.mark.parametrize("m", [1, 2])
+def test_t1_detone_removes_market_modes(m) -> None:
+    c = _corr(500, 10, k=3)
+    out = detone(c, n_markets=m)
+    val, vec = sorted_eigh(c)
+    resid = c - (vec[:, :m] * val[:m]) @ vec[:, :m].T
+    for i in range(m):
+        assert abs(vec[:, i] @ resid @ vec[:, i]) < 1e-10
+    np.testing.assert_allclose(out, unit_diagonal(resid), atol=1e-12)
+    assert np.allclose(np.diag(out), 1.0)
+    ev = np.linalg.eigvalsh(out)
+    assert (np.abs(ev[:m]) < 1e-10).all() and ev[m] > 1e-6  # rank N − m
+
+
+def test_t1_detoned_covariance_is_flagged_and_gmv_rejects() -> None:
+    w = make_window(factor_returns(300, 8, seed=2))
+    cov = estimate_covariance(w, CovarianceSpec(detone=DetoneSpec()))
+    assert cov.is_singular
+    with pytest.raises(NumericalError, match="singular"):
+        gmv_weights(cov)
+
+
+def test_t1_detone_validation() -> None:
+    c = _corr(300, 4)
+    with pytest.raises(ValueError, match="n_markets"):
+        detone(c, n_markets=4)
+    perfect = np.ones((3, 3))  # every asset is the market
+    with pytest.raises(NumericalError, match="all variance"):
+        detone(perfect, n_markets=1)
+
+
+# ------------------------------------------------------------------ D7 invalid input / solver failure
+
+
+def test_d7_non_psd_and_malformed_correlation() -> None:
+    bad = np.array([[1.0, 0.99, -0.99], [0.99, 1.0, 0.99], [-0.99, 0.99, 1.0]])
+    bad = np.block([[bad, np.zeros((3, 2))], [np.zeros((2, 3)), np.eye(2)]])
+    with pytest.raises(NumericalError, match="not PSD"):
+        rmt_denoise(bad, 10.0)
+    with pytest.raises(ValueError, match="unit diagonal"):
+        rmt_denoise(2 * np.eye(5), 10.0)
+    with pytest.raises(ValueError, match="non-finite"):
+        rmt_denoise(np.full((5, 5), np.nan), 10.0)
+
+
+def test_d7_mp_fit_failure_raises(monkeypatch) -> None:
+    class Failed:
+        success = False
+        message = "ABNORMAL_TERMINATION_IN_LNSRCH"
+        x = np.array([0.5])
+
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: Failed())
+    with pytest.raises(NumericalError, match="did not converge"):
+        fit_mp_sigma2(np.linspace(0.5, 2.0, 10), 10.0, method="kde")

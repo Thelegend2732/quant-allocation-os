@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §15) · together with Spec 02 Rev 2 |
+| Status | **APPROVED — 2026-12-08** (decisions in §15) · together with Spec 02 Rev 2 · Rev 1 (§16) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.risk` (estimators, diagnostics, evaluation), `quant_os.viz` (risk figures), `quant_os.api` (estimator selection), `scripts/` (Phase 2 risk report) |
 | Depends on | Spec 00 (conventions), Spec 01/03 (`load_returns`, 14-ETF universe), Spec 02 (`estimation_window`, `Covariance`, `hrp_weights`) |
 | Delivery | **Phase 2**, roadmap items 1, 2 and 4 (shrinkage, RMT denoising/detoning, validation). Item 3 (copulas) → Spec 05 (Q1). |
@@ -435,3 +435,18 @@ All open questions of §14 resolved by the project owner on 2026-12-08, **each p
 | Q12 | Ex-post evaluation at `H = 21` sessions, isolated in `quant_os.risk.evaluation`: relative Frobenius loss, variance-forecast ratio (HRP, GMV), GMV realized volatility, HRP turnover. |
 
 Also approved: dev dependency `scikit-learn` (explicit), no new runtime dependency.
+
+## 16. Revision 1 — implementation findings (APPROVED 2026-12-08)
+
+Raised while implementing. No approved decision or formula changes; R1, R2, R6 correct claims about **tests**, R3 makes an edge rule numerically well-defined, R4 records additive API detail, R5 is an empirical finding for Q10.
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §5.1c, §11.1 P6 | LW constant-correlation is **not** per-asset scale equivariant. Variances are preserved and, for a fixed `δ`, the map `S ↦ δF + (1−δ)S` is equivariant; but `δ*` is a ratio of raw-unit Frobenius sums (`π̂`, `ρ̂`, `γ̂`), so rescaling one asset changes `δ*` and every correlation. This is the published estimator (Ledoit's `covCor`), so the formula is kept; P6 now excludes LW-CC (and RMT stages built on it) and a test asserts the counter-example. LW **diagonal** and OAS **diagonal** remain per-asset equivariant. | 30×4 panel, seed 0: `δ*` 0.443 → 0.634 after rescaling columns by `10^U(−1,1)`; max relative matrix difference 7.3e-3. |
+| R2 | §11.3 A4 | With `mp_fit="kde"`, `λ+` sits on the asymptotic bulk edge, so finite-N (Tracy-Widom) fluctuations can push 1–2 noise eigenvalues above it. A4 now asserts, on 5 seeds: `laloux` finds exactly 3 factors; `kde` finds `3 ≤ k ≤ 5` and the 3 planted spikes are the top 3 eigenvalues. | N = 100, T = 1000, spikes (10, 5, 3): seeds 11–15 give kde `k` = 5, 3, 3, 3, 4; laloux `k` = 3 on all. |
+| R3 | §8 E9 | "`S` already equals the target" is tested as `‖S − F‖²_F ≤ (1e-12)²·‖S‖²_F` (LW identity/diagonal `d²`, LW-CC `γ̂`), then `δ* = 0`. Exact zero never occurs in floating point and a ~1e-34 residual gave an arbitrary `δ* = 1` (same matrix, wrong diagnostic). | Hadamard columns (`S = σ²I`): `δ*` was 1.0 for all three LW targets; now 0, and the estimate equals `sample_covariance` to 1e-12 (P10). |
+| R4 | §9.2, §9.6, §10.2 | Additive API: constant `EVAL_HORIZON = 21`; `quant_os.api.risk.ex_post_evaluation(history, horizon, tree_variants)` (I/O: loads one final panel for the future blocks), `RiskHistory.diagnostics_frame()`, `risk.evaluation.realized_volatility`. `realized_covariance` is defined as the unbiased (ddof = 1) sample covariance of the `H`-session block, same scale as the estimators. `gmv_weights` accepts a `Covariance` or an array and rejects `is_singular`. | — |
+| R5 | §6.2, Q6/Q10 | **Empirical finding, no change proposed:** on the production 14-ETF universe the `kde` fit returns the upper bound `σ² ≈ 1 − 1e-5` on **242 of 251** month-ends — with 14 eigenvalues and bandwidth 0.01 the KDE cannot fit the bulk, so `kde` degenerates to the pure-noise edge `λ+ = (1 + q^{-½})²`. `laloux` gives `σ² ≈ 0.47` on 2026-11-30. Both are reported in the spectrum figure. To be weighed when the owner decides the default estimator (Q10). | `reports/risk_estimators_history.csv`, estimator `LW-CC + denoise`: `mp_sigma2 ≥ 0.9999` on 242/251 rows; `n_factors` = 2 on 231, 3 on 16, 4 on 4. |
+| R6 | §11.2 S2 | The loop-transcription cross-check of LW-CC runs for `N ≥ 3`. With `N = 2`, `F = S` exactly; the transcription divides by a round-off `γ̂` and returns an arbitrary `δ`, while R3 returns 0 (same matrix; covered by S3). | — |
+
+Approved by the project owner on 2026-12-08 (R1–R6 as written). On Q10, in light of R5 and the Phase 2 report: the API default **stays the sample covariance** (bitwise compatibility with Phases 0–1); EWMA and LW constant-correlation remain available only by explicit `estimator=` selection.

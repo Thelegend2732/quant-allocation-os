@@ -4,6 +4,16 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 2 implementation)
+- `quant_os.risk`: Ledoit-Wolf (identity / diagonal / constant-correlation targets) and OAS shrinkage, EWMA covariance, Marčenko-Pastur fit (kde / Laloux), RMT denoising (constant residual / targeted shrinkage) and detoning, all behind `estimate_covariance(window, CovarianceSpec)` with per-window `EstimatorDiagnostics`. Default spec is bitwise the Phase 0 sample covariance.
+- `quant_os.risk.evaluation` (ex-post, isolated): relative Frobenius loss, variance-forecast ratio, unconstrained GMV weights and realized volatility, turnover.
+- HRP: optional `clustering_corr` (tree on e.g. a detoned correlation, bisection on the full covariance); `hrp_allocation` / `hrp_history` accept `estimator` and `cluster_estimator` (Spec 02 Rev 2).
+- `quant_os.api.risk`: `covariance_history` (strict PIT per month-end) and `ex_post_evaluation`; `quant_os.viz.risk` (spectrum vs MP, scree, shrinkage and conditioning history, correlation comparisons, ex-post accuracy, HRP stability, weights by estimator); `scripts/run_risk_phase2.py` writes `reports/risk_phase2.html`.
+- Phase 2 report, ex-post over the next 21 sessions: EWMA (h=63) forecasts next-month risk best (mean relative Frobenius loss 0.911 vs 1.100 sample; GMV realized vol 0.88% vs 0.89%) at +42% HRP turnover; shrinkage changes little at q ≈ 18 (median δ* 0.02–0.05); the LW identity target doubles GMV vol and turnover. API default stays the sample covariance (Spec 04 Q10).
+- Spec 04 Rev 1 approved: LW constant-correlation δ* is not per-asset scale invariant (test claim corrected); kde MP fit may over-count factors at finite N and pins σ² ≈ 1 on 242/251 production month-ends; relative tolerance for the S = F edge rule; additive evaluation API.
+- First run on the 14-ETF production DuckDB (251 month-ends 2006-01-31 to 2026-11-30): first eligible month-ends DBC 2007-01-31, HYG 2008-03-31, EMB 2008-12-31, as Spec 04 §7 predicted.
+- 212 new tests (shared estimator properties with hypothesis, dirty data, LW/OAS/EWMA/RMT specifics, asymptotics, look-ahead incl. evaluation, scikit-learn and skfolio cross-checks). Full suite: 422 passed. Dev dependency `scikit-learn` made explicit; pytest marker `slow`.
+
 ### Added (Phase 2 specs)
 - `specs/04_robust_covariance.md` approved (Phase 2): Ledoit-Wolf (identity / diagonal / constant-correlation targets), OAS, EWMA, Marčenko-Pastur denoising and detoning as drop-in `Covariance` estimators, diagnostics, ex-post evaluation and a Plotly risk report. Copulas deferred to Spec 05. Spec 02 Rev 2 (additive): estimator selection in the HRP API and optional `clustering_corr` for the HRP tree.
 

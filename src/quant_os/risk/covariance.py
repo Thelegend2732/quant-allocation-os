@@ -18,6 +18,7 @@ from quant_os.core.constants import DEFAULT_COV_WINDOW, MIN_COVERAGE, VAR_FLOOR
 from quant_os.core.errors import DegenerateAssetError, InsufficientDataError
 from quant_os.core.numerics import ensure_psd, symmetrize
 from quant_os.data.models import ReturnPanel
+from quant_os.risk.specs import CovarianceSpec, EstimatorDiagnostics
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -63,10 +64,12 @@ class EstimationWindow(BaseModel):
 
 
 class Covariance(BaseModel):
-    """A covariance estimate in daily simple-return units (Spec 02 §3.2).
+    """A covariance estimate in daily simple-return units (Spec 02 §3.2, Rev 2 R1).
 
     ``universe`` / ``excluded`` carry the eligibility outcome of the window so that
-    optimizers can return weights over the full requested universe.
+    optimizers can return weights over the full requested universe. ``spec`` and
+    ``diagnostics`` describe the estimator (Spec 04 §9.3); ``is_singular`` marks a
+    matrix that is singular by construction (detoning) and must never be inverted.
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -79,6 +82,9 @@ class Covariance(BaseModel):
     universe: tuple[str, ...] = ()
     excluded: dict[str, str] = {}
     end: dt.date | None = None
+    spec: CovarianceSpec = CovarianceSpec()
+    is_singular: bool = False
+    diagnostics: EstimatorDiagnostics | None = None
 
     @model_validator(mode="after")
     def _check(self) -> Covariance:

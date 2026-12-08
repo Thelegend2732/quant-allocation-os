@@ -143,8 +143,13 @@ def hrp_tree(
     *,
     linkage_method: LinkageMethod = "single",
     linkage_input: LinkageInput = "distance_of_distances",
+    clustering_corr: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray, IntArray]:
     """Stages 1–2: correlation, linkage matrix and quasi-diagonal leaf order.
+
+    With ``clustering_corr`` (Spec 02 Rev 2 R3) the tree is built on that
+    correlation instead of ``corr(cov)``; the returned correlation is still
+    ``corr(cov)``.
 
     Returns
     -------
@@ -160,11 +165,28 @@ def hrp_tree(
     n = corr.shape[0]
     if n == 1:
         return corr, np.empty((0, 4), dtype=np.float64), np.zeros(1, dtype=np.intp)
-    dist = corr_distance(corr)
+    tree_corr = corr if clustering_corr is None else clustering_corr
+    dist = corr_distance(tree_corr)
     if linkage_input == "distance_of_distances":
         dist = distance_of_distances(dist)
     z = linkage(squareform(dist, checks=False), method=linkage_method, optimal_ordering=False)
     return corr, np.asarray(z, dtype=np.float64), np.asarray(leaves_list(z), dtype=np.intp)
+
+
+def _check_clustering_corr(corr: npt.ArrayLike, n: int) -> FloatArray:
+    """Validate a tree correlation (Spec 02 Rev 2 R3)."""
+    c = np.asarray(corr, dtype=np.float64)
+    if c.shape != (n, n):
+        raise ValueError(f"clustering_corr must have shape ({n}, {n}), got {c.shape}")
+    if not np.isfinite(c).all():
+        raise ValueError("clustering_corr contains non-finite values")
+    if not np.allclose(c, c.T, rtol=0.0, atol=1e-12):
+        raise ValueError("clustering_corr must be symmetric")
+    if not np.allclose(np.diag(c), 1.0, rtol=0.0, atol=1e-10):
+        raise ValueError("clustering_corr must have a unit diagonal")
+    if (np.abs(c) > 1.0 + 1e-12).any():
+        raise ValueError("clustering_corr entries must lie in [-1, 1]")
+    return c
 
 
 def hrp_weights(
@@ -176,6 +198,7 @@ def hrp_weights(
     excluded: Mapping[str, str] | None = None,
     on_degenerate: Literal["raise", "exclude"] = "raise",
     as_of: dt.date | None = None,
+    clustering_corr: npt.ArrayLike | None = None,
 ) -> HRPResult:
     """Hierarchical Risk Parity weights from a covariance (Spec 02 §4).
 
@@ -194,6 +217,10 @@ def hrp_weights(
         Policy for variances ``<= VAR_FLOOR`` (Spec 02 E2).
     as_of : date, optional
         Decision date recorded in the result. Default ``cov.end``.
+    clustering_corr : array_like (N', N'), optional
+        Correlation indexed like ``cov.assets`` used **only** to build the tree
+        (stage 1), e.g. a detoned correlation (Spec 02 Rev 2 R3). Bisection always
+        uses ``cov``.
 
     Returns
     -------
@@ -220,6 +247,7 @@ def hrp_weights(
         raise ValueError("universe must contain every asset of the covariance")
 
     sigma = cov.matrix
+    cc = None if clustering_corr is None else _check_clustering_corr(clustering_corr, len(cov.assets))
     bad = degenerate_mask(sigma)
     if bad.any():
         names = tuple(a for a, b in zip(cov.assets, bad, strict=True) if b)
@@ -236,7 +264,10 @@ def hrp_weights(
     idx = np.array([pos[a] for a in eligible], dtype=np.intp)
     s = sigma[np.ix_(idx, idx)]
 
-    corr, z, order = hrp_tree(s, linkage_method=linkage_method, linkage_input=linkage_input)
+    cc_sub = None if cc is None else cc[np.ix_(idx, idx)]
+    corr, z, order = hrp_tree(
+        s, linkage_method=linkage_method, linkage_input=linkage_input, clustering_corr=cc_sub
+    )
     w_e = recursive_bisection(s, order)
 
     # Output stage (Spec 02 §4.4, Spec 00 §5): threshold tiny weights, renormalize.
@@ -268,5 +299,6 @@ def hrp_weights(
             "linkage_input": linkage_input,
             "on_degenerate": on_degenerate,
             "estimator": cov.estimator,
+            "clustering_corr": clustering_corr is not None,
         },
     )

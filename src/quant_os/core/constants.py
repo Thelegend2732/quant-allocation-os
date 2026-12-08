@@ -35,3 +35,11 @@ PSD_REL_TOL: Final[float] = 1e-10
 VAR_FLOOR: Final[float] = 1e-14  # Rev 1 R1: daily variance at or below this is degenerate
 CONDITION_NUMBER_WARN: Final[float] = 1e10
 DEFAULT_SEED: Final[int] = 42
+
+# Spec 04 §9.6 — robust covariance defaults (module defaults, not Spec 00 conventions)
+DEFAULT_EWMA_HALF_LIFE: Final[float] = 63.0  # sessions (one quarter)
+RMT_KDE_BANDWIDTH: Final[float] = 0.01
+RMT_MIN_ASSETS: Final[int] = 4
+MP_SIGMA2_BOUNDS: Final[tuple[float, float]] = (1e-5, 1.0 - 1e-5)
+MP_GRID_POINTS: Final[int] = 1000
+EVAL_HORIZON: Final[int] = 21  # Spec 04 Q12: ex-post evaluation horizon (sessions)

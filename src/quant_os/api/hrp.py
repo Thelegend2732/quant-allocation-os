@@ -16,7 +16,9 @@ from quant_os.data.calendar import nyse_sessions, shift_sessions
 from quant_os.data.loaders import load_returns
 from quant_os.data.settings import Settings
 from quant_os.optimizers.hrp import HRPResult, hrp_weights
-from quant_os.risk.covariance import estimation_window, sample_covariance
+from quant_os.risk.covariance import cov_to_corr, estimation_window
+from quant_os.risk.estimators import estimate_covariance
+from quant_os.risk.specs import CovarianceSpec
 
 
 class HRPHistory(BaseModel):
@@ -71,11 +73,24 @@ def _allocation(
     window: int,
     settings: Settings,
     hrp_kwargs: dict[str, Any],
+    estimator: CovarianceSpec | None = None,
+    cluster_estimator: CovarianceSpec | None = None,
 ) -> HRPResult:
     start = shift_sessions(sessions, as_of, window - 1)
     panel = load_returns(assets, start, as_of, kind="simple", as_of=as_of, settings=settings)
-    cov = sample_covariance(estimation_window(panel, as_of, window))
-    return hrp_weights(cov, as_of=as_of, **hrp_kwargs)
+    win = estimation_window(panel, as_of, window)
+    policy = hrp_kwargs.get("on_degenerate", "raise")
+    cov = estimate_covariance(win, estimator, on_degenerate=policy)
+    clustering_corr = None
+    if cluster_estimator is not None:
+        tree_cov = estimate_covariance(win, cluster_estimator, on_degenerate=policy)
+        if tree_cov.assets != cov.assets:  # same window and policy: cannot differ
+            raise ValueError("cluster_estimator produced a different asset set")
+        clustering_corr = cov_to_corr(tree_cov.matrix)[0]
+    res = hrp_weights(cov, as_of=as_of, clustering_corr=clustering_corr, **hrp_kwargs)
+    params = dict(res.params)
+    params["cluster_estimator"] = None if cluster_estimator is None else cluster_estimator.label()
+    return res.model_copy(update={"params": params})
 
 
 def _db_sessions(settings: Settings) -> pl.Series:
@@ -92,16 +107,21 @@ def hrp_allocation(
     *,
     window: int = DEFAULT_COV_WINDOW,
     settings: Settings | None = None,
+    estimator: CovarianceSpec | None = None,
+    cluster_estimator: CovarianceSpec | None = None,
     **hrp_kwargs: Any,
 ) -> HRPResult:
     """HRP weights at the close of ``as_of`` using only data known then.
 
     Loads simple returns with ``load_returns(..., as_of=as_of)`` (Spec 01 R4), takes
-    the last ``window`` sessions, estimates the sample covariance and runs HRP.
+    the last ``window`` sessions, estimates the covariance with ``estimator``
+    (default: sample, Spec 04 Q10) and runs HRP. With ``cluster_estimator`` the HRP
+    tree is built on that estimator's correlation (Spec 02 Rev 2 R2–R3).
     ``hrp_kwargs`` are forwarded to ``hrp_weights``.
     """
     settings = settings or Settings()
-    return _allocation(assets, as_of, _db_sessions(settings), window, settings, hrp_kwargs)
+    return _allocation(assets, as_of, _db_sessions(settings), window, settings, hrp_kwargs,
+                       estimator, cluster_estimator)
 
 
 def hrp_history(
@@ -112,6 +132,8 @@ def hrp_history(
     rebalance: Literal["M"] = "M",
     window: int = DEFAULT_COV_WINDOW,
     settings: Settings | None = None,
+    estimator: CovarianceSpec | None = None,
+    cluster_estimator: CovarianceSpec | None = None,
     **hrp_kwargs: Any,
 ) -> HRPHistory:
     """HRP decisions at every month-end session in ``[start, end]`` (Spec 02 §5.1, Q8).
@@ -136,7 +158,8 @@ def hrp_history(
     # Loop over rebalance dates (~12/year), a small discrete set (ARCHITECTURE.md);
     # each iteration is fully vectorized inside.
     results = tuple(
-        _allocation(assets, t, sessions, window, settings, hrp_kwargs) for t in dates
+        _allocation(assets, t, sessions, window, settings, hrp_kwargs, estimator, cluster_estimator)
+        for t in dates
     )
     return HRPHistory(
         dates=np.array(dates, dtype="datetime64[D]"),
