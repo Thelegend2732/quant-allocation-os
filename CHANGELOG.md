@@ -11,7 +11,9 @@ All notable changes to this project are documented here. Format based on [Keep a
 ### Fixed
 - Look-ahead in the backfill rule (Spec 03 Rev 2 R6): synthetic rows are created only for observations whose period ends before the series' ALFRED archive start. Late releases keep their real publication date; previously UNRATE Sep-2025 (published 2025-11-20) was visible ~6 weeks early.
 - FRED windowed download uses windows of 1,000 vintage dates (Rev 2 R7): FRED counts one boundary date on top, so a 2,000-vintage window was rejected as 2,001 (live run on DGS10 and T10Y2Y).
-- Phase 1 macro data lake (Spec 03), not yet run against the live API: `FredProvider` (ALFRED `output_type=1`, pagination, windowed fallback when FRED caps vintage dates, API key scrubbed from manifests and errors), `ingest_fred` with per-series transactions, 9 pre-load checks, revision / closed-vintage / missing-upstream logging and backfilled rows with `is_lag_assumed`.
+
+### Added (Phase 1 implementation and specs)
+- Phase 1 macro data lake (Spec 03), first implemented with mocked tests before the live run: `FredProvider` (ALFRED `output_type=1`, pagination, windowed fallback when FRED caps vintage dates, API key scrubbed from manifests and errors), `ingest_fred` with per-series transactions, 9 pre-load checks, revision / closed-vintage / missing-upstream logging and backfilled rows with `is_lag_assumed`.
 - Point-in-time loaders `load_macro` (mandatory `as_of` and `mode`: `realtime` / `vintage`), `load_macro_vintage`, `load_risk_free` (DTB3 → daily rate); `MacroPanel`, `RiskFreeSeries`.
 - `quant_os.core.macro_pit` (visibility rule, period ends, interval coalescing, backfill rule, session-aligned as-of panel) and `annual_to_daily_rate`.
 - Data-quality report: `collect_quality_tables`, `quant_os.viz.data_quality`, `scripts/data_quality_report.py`; `scripts/ingest.py` for registry-driven price / FRED runs.
