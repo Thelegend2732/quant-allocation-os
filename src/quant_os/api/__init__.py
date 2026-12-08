@@ -1,5 +1,15 @@
 """Stable public entry points."""
 
+from quant_os.api.allocation import (
+    allocation,
+    allocation_ex_post,
+    allocation_histories,
+    allocation_history,
+    asset_class_map,
+    growth_since,
+    optimization_inputs,
+)
+
 from quant_os.api.hrp import HRPHistory, hrp_allocation, hrp_history, month_end_sessions
 from quant_os.api.risk import RiskHistory, covariance_history, ex_post_evaluation
 from quant_os.api.tail import (
@@ -12,6 +22,13 @@ from quant_os.api.tail import (
 )
 
 __all__ = [
+    "allocation",
+    "allocation_ex_post",
+    "allocation_histories",
+    "allocation_history",
+    "asset_class_map",
+    "growth_since",
+    "optimization_inputs",
     "DependenceHistory",
     "TailRiskHistory",
     "dependence_history",

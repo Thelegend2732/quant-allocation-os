@@ -48,5 +48,20 @@ class DegenerateAssetError(QuantOSError):
         self.assets = assets
 
 
+class OptimizationError(QuantOSError):
+    """A solver did not return ``optimal`` or an output violates its contract (Spec 00 §5, Spec 06)."""
+
+
+class InfeasibleConstraintsError(OptimizationError):
+    """The constraint set admits no portfolio (Spec 06 §5.4).
+
+    ``diagnosis`` names the offending constraints.
+    """
+
+    def __init__(self, message: str, diagnosis: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.diagnosis = diagnosis
+
+
 class NumericalWarning(UserWarning):
     """Ill-conditioned or numerically fragile computation (Spec 00 §5)."""

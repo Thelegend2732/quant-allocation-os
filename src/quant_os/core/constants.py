@@ -57,3 +57,14 @@ GPD_TAIL_FRACTION: Final[float] = 0.10
 GPD_MIN_EXCEEDANCES: Final[int] = 30
 ES_LEVELS: Final[tuple[float, ...]] = (0.95, 0.99)
 COPULA_SIM_PATHS: Final[int] = 100_000
+
+# Spec 06 — optimizers and constraint engine (module constants, not Spec 00 conventions)
+DEFAULT_CVAR_ALPHA: Final[float] = 0.95
+DEFAULT_SCENARIO_WINDOW: Final[int] = DEFAULT_COPULA_WINDOW  # 756 sessions (Q4)
+CONSTRAINT_TOL: Final[float] = WEIGHT_SUM_TOL  # strict compliance of every constraint
+BINDING_TOL: Final[float] = 1e-7  # slack at or below this marks a constraint as binding
+RB_TOL: Final[float] = 1e-12  # risk-budget residual of the Newton solver
+RB_MAX_ITER: Final[int] = 100
+FRONTIER_POINTS: Final[int] = 20
+OPT_SCENARIO_PATHS: Final[int] = 20_000  # copula scenarios for optimization (Q4)
+DEFAULT_SOLVER: Final[str] = "CLARABEL"

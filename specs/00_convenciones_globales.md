@@ -137,3 +137,5 @@ Raised by Spec 06 (§5.7). Clarifies the §5 "Weights" rule; unconstrained outpu
 | # | Section | Change |
 |---|---|---|
 | R1 | §5 | The clean-up "set `|w| < 1e-6` to 0 and renormalize" applies as written when the only constraints are long-only and full investment. When box, group or turnover constraints are present, plain renormalization can push a weight sitting at its upper bound above it. Then the clean-up is: (1) zero `|w_i| < 1e-6` unless `w_i` has a positive lower bound; (2) clip to `[l_i, u_i]`; (3) redistribute the residual `1 − Σw` proportionally among assets with slack in the needed direction; (4) verify every constraint within `1e-8`, else raise `OptimizationError`. Never a silent repair beyond step 3. |
+
+> **Amendment APPROVED 2026-12-08** (Spec 06 Rev 1 R5): in step (3), when proportional redistribution would break a binding group or turnover limit, the residual is placed by the QP `min ‖w − x‖₂² s.t. w ∈ Ω, w_Z = 0` (`Z` = assets zeroed in step 1).

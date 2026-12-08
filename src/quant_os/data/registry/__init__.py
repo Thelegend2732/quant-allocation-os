@@ -31,6 +31,23 @@ ASSET_CLASSES: Final[frozenset[str]] = frozenset(
         "commodity_broad",
     }
 )
+# Spec 06 §5.2 (Q3): broad policy groups over ``asset_class``; each class in exactly one.
+ASSET_GROUPS: Final[dict[str, str]] = {
+    "equity_us": "equity",
+    "equity_us_small": "equity",
+    "equity_dm_ex_us": "equity",
+    "equity_em": "equity",
+    "rates_short": "govt",
+    "rates_intermediate": "govt",
+    "rates_long": "govt",
+    "inflation_linked": "govt",
+    "credit_ig": "credit",
+    "credit_hy": "credit",
+    "credit_em": "credit",
+    "real_estate": "real_assets",
+    "commodity_gold": "real_assets",
+    "commodity_broad": "real_assets",
+}
 MACRO_CATEGORIES: Final[frozenset[str]] = frozenset(
     {"rates", "credit", "volatility", "financial_conditions", "inflation", "labor", "activity"}
 )
