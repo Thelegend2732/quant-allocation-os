@@ -15,6 +15,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - 212 new tests (shared estimator properties with hypothesis, dirty data, LW/OAS/EWMA/RMT specifics, asymptotics, look-ahead incl. evaluation, scikit-learn and skfolio cross-checks). Full suite: 422 passed. Dev dependency `scikit-learn` made explicit; pytest marker `slow`.
 
 ### Added (Phase 2 specs)
+- `specs/05_copulas_tail_risk.md` approved (Phase 2, roadmap item 3): rank-based pseudo-observations, Gaussian and Student-t copulas (Kendall-τ inversion, Higham repair, profile-MLE ν), bivariate Clayton/Gumbel, empirical tail dependence with an exact Gaussian benchmark (excess Δ_L), semiparametric GPD margins, historical / Gaussian / copula-simulated VaR-ES with Euler contributions, and a Plotly tail report. Spec 02 Rev 3 (additive): `estimation_window(..., kind=)` for log-return windows. ROADMAP Phase 2 items 1, 2, 4 ticked (Spec 04).
 - `specs/04_robust_covariance.md` approved (Phase 2): Ledoit-Wolf (identity / diagonal / constant-correlation targets), OAS, EWMA, Marčenko-Pastur denoising and detoning as drop-in `Covariance` estimators, diagnostics, ex-post evaluation and a Plotly risk report. Copulas deferred to Spec 05. Spec 02 Rev 2 (additive): estimator selection in the HRP API and optional `clustering_corr` for the HRP tree.
 
 ### Added

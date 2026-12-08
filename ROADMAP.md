@@ -18,10 +18,10 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Larger multi-asset ETF universe (14 ETFs)
 
 ## Phase 2 — Robust risk: Denoising & Copulas
-- [ ] Ledoit-Wolf / OAS shrinkage
-- [ ] Random Matrix Theory denoising (Marchenko-Pastur) and detoning
-- [ ] Copula-based dependence (Gaussian, Student-t) for tail co-movement
-- [ ] Validation against `skfolio` / `Riskfolio-Lib`
+- [x] Ledoit-Wolf / OAS shrinkage (Spec 04)
+- [x] Random Matrix Theory denoising (Marchenko-Pastur) and detoning (Spec 04)
+- [ ] Copula-based dependence (Gaussian, Student-t) for tail co-movement — Spec 05 approved 2026-12-08
+- [x] Validation against `skfolio` / `scikit-learn` (Spec 04; Riskfolio-Lib deferred to Phase 3)
 
 ## Phase 3 — Optimizers
 - [ ] Nested Clustered Optimization (NCO)

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §13) · Rev 1 (§14) **APPROVED — 2026-12-07** · Rev 2 (§15) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-07** (decisions in §13) · Rev 1 (§14) **APPROVED — 2026-12-07** · Rev 2 (§15) **APPROVED — 2026-12-08** · Rev 3 (§16) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.risk` (covariance → correlation → distance), `quant_os.optimizers` (HRP), `quant_os.viz` (Plotly figures, new — Q6), `scripts/` (Phase 0 runner) |
 | Depends on | Spec 00 (global conventions), Spec 01 (`load_returns`, `ReturnPanel`) |
 | Delivery | **Phase 0** — closes the vertical slice: data lake → covariance → HRP → Plotly chart |
@@ -308,3 +308,14 @@ Raised by Spec 04 (Q7, Q9). **Additive only**: every default reproduces Phase 0/
 | R2 | §5.1 | `hrp_allocation` and `hrp_history` gain `estimator: CovarianceSpec = CovarianceSpec()` and `cluster_estimator: CovarianceSpec \| None = None`. The window is passed to `estimate_covariance(window, estimator)` (Spec 04) instead of `sample_covariance`. `HRPResult.params` records `estimator` and `cluster_estimator` labels. |
 | R3 | §4.1, §5.1 | `hrp_weights(..., clustering_corr: ArrayLike \| None = None)`: an `N' × N'` correlation indexed like `cov.assets` (symmetric, finite, unit diagonal, entries in `[−1, 1]`; else `ValueError`). When given, **stage 1 (tree)** uses it instead of `corr(cov)`; stages 2–3 (quasi-diagonal order and bisection) are unchanged and still use `cov`. Rows/columns of excluded degenerate assets are dropped consistently. `HRPResult.correlation` remains `corr(cov)`. This is the López de Prado (MLAM §2.6) use of a detoned correlation: clustering only. With `cluster_estimator` set, the API builds `clustering_corr` from `estimate_covariance(window, cluster_estimator)` on the same window. |
 | R4 | §7 | New tests: default `estimator` reproduces Phase 0 weights bitwise; `clustering_corr = corr(cov)` gives identical weights to the default; a `clustering_corr` with a different tree changes `order` but keeps P1, P2, P4; malformed `clustering_corr` raises. |
+
+## 16. Revision 3 — log-return estimation windows (APPROVED 2026-12-08)
+
+Raised by Spec 05 (Q1). **Additive only**: the default reproduces every existing window bit for bit.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §3.1 | `estimation_window(panel, end, length, *, min_obs=None, kind: ReturnKind = "simple")`: raises `TypeError` unless `panel.kind == kind`. Eligibility (Spec 00 §4.3) and complete case are unchanged and shared by both kinds. |
+| R2 | §5.2 | `EstimationWindow` gains `kind: ReturnKind = "simple"`. Covariance estimators (Spec 02/04) require `window.kind == "simple"`; dependence and tail functions (Spec 05) require `"log"`. |
+| R3 | §7 | New tests: default call bitwise unchanged; `kind="log"` on a log panel gives the same rows/assets as the simple window of the same prices; kind mismatch raises `TypeError`. |
+
