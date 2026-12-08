@@ -1095,6 +1095,7 @@ dev = [
     { name = "hypothesis" },
     { name = "pytest" },
     { name = "respx" },
+    { name = "scikit-learn" },
     { name = "skfolio" },
 ]
 
@@ -1117,6 +1118,7 @@ dev = [
     { name = "hypothesis", specifier = ">=6.170.32" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "respx", specifier = ">=0.23.1" },
+    { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "skfolio", specifier = ">=1.15.10" },
 ]
 

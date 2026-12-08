@@ -29,5 +29,6 @@ dev = [
     "hypothesis>=6.170.32",
     "pytest>=9.2.0",
     "respx>=0.23.1",
+    "scikit-learn>=1.9.1",
     "skfolio>=1.15.10",
 ]
