@@ -23,12 +23,15 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Copula-based dependence (Gaussian, Student-t) for tail co-movement (Spec 05)
 - [x] Validation against `skfolio` / `scikit-learn` (Spec 04; Riskfolio-Lib deferred to Phase 3)
 
-## Phase 3 — Optimizers
-- [ ] Nested Clustered Optimization (NCO)
-- [ ] Black-Litterman with view confidence
-- [ ] Mean-CVaR (LP via `cvxpy`)
-- [ ] Risk Parity / Equal Risk Contribution
-- [ ] Common constraint layer (long-only, box, turnover, group limits)
+## Phase 3 — Optimizers (Spec 06 approved 2026-12-08; Spec 07 for Black-Litterman)
+- [ ] Nested Clustered Optimization (NCO) — Spec 06
+- [ ] Black-Litterman with view confidence — Spec 07
+- [ ] Mean-CVaR (LP via `cvxpy`) — Spec 06
+- [ ] Risk Parity / Equal Risk Contribution — Spec 06
+- [ ] Risk budgeting by Expected Shortfall (Euler ES contributions) — Spec 06
+- [ ] Hierarchical Equal Risk Contribution (HERC) — Spec 06
+- [ ] Common constraint layer (long-only, box, turnover, group limits) — Spec 06
+- [ ] Optimizer comparison report (weights, variance vs ES contributions, turnover) — Spec 06
 
 ## Phase 4 — HMM Regimes & Stress
 - [ ] Gaussian HMM on macro + market features (`hmmlearn`), filtered (not smoothed) probabilities only

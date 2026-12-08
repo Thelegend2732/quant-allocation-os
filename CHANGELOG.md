@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 3 specs)
+- `specs/06_optimizers_constraints.md` approved (Phase 3): common `AllocationResult` / `AllocationHistory` contract, constraint engine (box, asset-group limits, turnover on drifted weights, feasibility checker, relative-deviation projection for heuristics, strict finalization), equal weight, inverse volatility, GMV, ERC / risk budgeting by variance and by ES, HERC, NCO, Min- and Mean-CVaR, and a Plotly optimizer comparison report. Black-Litterman and mean-variance split to Spec 07.
+- Spec 00 Rev 2: weight finalization under constraints never pushes a weight past its bound.
+- ROADMAP Phase 3 aligned: HERC, ES risk budgeting and the comparison report added.
+
 ### Added (Phase 2 implementation — copulas and tail risk, Spec 05)
 - **Phase 2 closed (2026-12-08).** Specs 04 and 05 delivered.
 - `quant_os.risk.dependence`: mid-rank pseudo-observations (`u = R/(T+1)`, log-return windows only), Kendall τ_b matrix, empirical lower/upper tail-dependence matrices with minimum tail count, exact Gaussian tail-concentration benchmark via Owen's T and excess tail dependence Δ_L with standard errors, `tail_dependence` bundle.

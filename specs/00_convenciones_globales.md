@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** · Rev 1 (§9) **APPROVED — 2026-12-07** |
+| Status | **APPROVED — 2026-12-07** · Rev 1 (§9) **APPROVED — 2026-12-07** · Rev 2 (§10) **APPROVED — 2026-12-08** |
 | Scope | Every module in `src/quant_os/` |
 | Precedence | Overrides any module spec that contradicts it, unless that spec explicitly states a reviewed exception |
 
@@ -129,3 +129,11 @@ Raised by Spec 02 (Q7). Minor revision: adds constants, changes no existing rule
 | R2 | §4.3 | New constant `DEFAULT_COV_WINDOW = TRADING_DAYS` (252 sessions): default length of covariance estimation windows. `MIN_OBS` defaults to `⌈DEFAULT_COV_WINDOW · MIN_COVERAGE⌉` in Spec 02. |
 
 Both live in `quant_os.core.constants`.
+
+## 10. Revision 2 — weight finalization under constraints (APPROVED 2026-12-08)
+
+Raised by Spec 06 (§5.7). Clarifies the §5 "Weights" rule; unconstrained outputs are unchanged.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §5 | The clean-up "set `|w| < 1e-6` to 0 and renormalize" applies as written when the only constraints are long-only and full investment. When box, group or turnover constraints are present, plain renormalization can push a weight sitting at its upper bound above it. Then the clean-up is: (1) zero `|w_i| < 1e-6` unless `w_i` has a positive lower bound; (2) clip to `[l_i, u_i]`; (3) redistribute the residual `1 − Σw` proportionally among assets with slack in the needed direction; (4) verify every constraint within `1e-8`, else raise `OptimizationError`. Never a silent repair beyond step 3. |
