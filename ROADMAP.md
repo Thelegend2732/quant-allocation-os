@@ -17,10 +17,10 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Unified trading calendar, NaN policy, data-quality report
 - [x] Larger multi-asset ETF universe (14 ETFs)
 
-## Phase 2 — Robust risk: Denoising & Copulas
+## Phase 2 — Robust risk: Denoising & Copulas ✅ (closed 2026-12-08, Specs 04 + 05)
 - [x] Ledoit-Wolf / OAS shrinkage (Spec 04)
 - [x] Random Matrix Theory denoising (Marchenko-Pastur) and detoning (Spec 04)
-- [ ] Copula-based dependence (Gaussian, Student-t) for tail co-movement — Spec 05 approved 2026-12-08
+- [x] Copula-based dependence (Gaussian, Student-t) for tail co-movement (Spec 05)
 - [x] Validation against `skfolio` / `scikit-learn` (Spec 04; Riskfolio-Lib deferred to Phase 3)
 
 ## Phase 3 — Optimizers

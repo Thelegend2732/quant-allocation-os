@@ -123,3 +123,76 @@ def test_a5_robust_estimators_beat_sample_on_average() -> None:
     mean = {k: float(np.mean(v)) for k, v in errs.items()}
     assert mean["lw_cc"] < mean["sample"]
     assert mean["denoise"] < mean["sample"]
+
+
+# ───────────── Spec 05 §11.2 L3–L5: empirical tail-dependence consistency (slow) ─────────────
+
+from scipy import stats as _stats  # noqa: E402
+
+from quant_os.risk import (  # noqa: E402
+    empirical_tail_dependence,
+    fit_t_copula,
+    gaussian_tail_concentration,
+    pseudo_observations,
+    tail_concentration_se,
+)
+from quant_os.risk.copulas import ArchimedeanFit, simulate_copula  # noqa: E402
+from tests.tail_helpers import (  # noqa: E402
+    clayton_uniforms,
+    equicorr,
+    gaussian_sample,
+    log_window,
+    t_sample,
+)
+
+
+def _emp(u_or_x: np.ndarray, p: float):
+    return empirical_tail_dependence(pseudo_observations(log_window(u_or_x)), p)
+
+
+def test_l3_empirical_lambda_converges_for_tail_dependent_copulas() -> None:
+    c = _emp(clayton_uniforms(100_000, 2.0, 42), 0.01)
+    assert abs(c.lower[0, 1] - 2 ** -0.5) < 0.03 and c.upper[0, 1] < 0.05
+    for fam, side in (("survival_gumbel", "lower"), ("gumbel", "upper")):
+        f = ArchimedeanFit(family=fam, theta=2.0, tau=0.5, applicable=True, reason=None,
+                           lambda_lower=0, lambda_upper=0, loglik=0, aic=0)
+        e = _emp(simulate_copula(f, 100_000, seed=42), 0.01)
+        lam = 2 - 2 ** 0.5
+        # Only the dependent side: Gumbel's other tail has intermediate dependence (tail
+        # order 2^{1/θ}) and converges to 0 very slowly (≈ 0.14 at p = 0.01).
+        assert abs(getattr(e, side)[0, 1] - lam) < 0.03
+    # t copula: compare to the exact finite-p concentration L(0.01) = 0.2877 (bivariate t
+    # cdf), not to the limit λ_L = 0.2532 — Spec 05 Rev 1 R4.
+    t = _emp(t_sample(100_000, equicorr(2, 0.5), 4.0, 42), 0.01)
+    q = _stats.t.ppf(0.01, 4.0)
+    exact = _stats.multivariate_t(shape=equicorr(2, 0.5), df=4.0).cdf(
+        [q, q], maxpts=10**7, random_state=0) / 0.01
+    assert abs(t.lower[0, 1] - exact) < 3 * float(tail_concentration_se(exact, t.k))
+    assert 0.0 < t.lower[0, 1] - 0.2532 < 0.06
+
+
+def test_l4_gaussian_convergence_is_slow_but_matches_benchmark() -> None:
+    x = gaussian_sample(100_000, equicorr(2, 0.7), 42)
+    tau = _stats.kendalltau(x[:, 0], x[:, 1]).statistic
+    rho = np.sin(np.pi * tau / 2)
+    prev = 1.0
+    for p in (0.20, 0.10, 0.05, 0.025, 0.01):
+        e = _emp(x, p)
+        lam = e.lower[0, 1]
+        bench = float(gaussian_tail_concentration(rho, p))
+        assert abs(lam - bench) <= 3 * float(tail_concentration_se(bench, e.k)) + 1e-3
+        assert lam < prev
+        prev = lam
+    assert _emp(x, 0.05).lower[0, 1] > 0.3  # raw λ̂ is far from the asymptotic 0
+
+
+def test_l5_independence() -> None:
+    x = np.random.default_rng(42).standard_normal((100_000, 2))
+    po = pseudo_observations(log_window(x))
+    assert abs(_stats.kendalltau(x[:, 0], x[:, 1]).statistic) < 0.01
+    for p in (0.05, 0.01):
+        e = empirical_tail_dependence(po, p)
+        assert abs(e.lower[0, 1] - p) < 3 * float(tail_concentration_se(p, e.k))
+    small = pseudo_observations(log_window(x[:5000]))
+    fit = fit_t_copula(small)
+    assert fit.nu_at_bound == "upper" or fit.nu > 30

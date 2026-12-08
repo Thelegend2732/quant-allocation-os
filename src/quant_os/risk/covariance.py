@@ -17,7 +17,7 @@ from scipy.spatial.distance import pdist, squareform
 from quant_os.core.constants import DEFAULT_COV_WINDOW, MIN_COVERAGE, VAR_FLOOR
 from quant_os.core.errors import DegenerateAssetError, InsufficientDataError
 from quant_os.core.numerics import ensure_psd, symmetrize
-from quant_os.data.models import ReturnPanel
+from quant_os.data.models import ReturnKind, ReturnPanel
 from quant_os.risk.specs import CovarianceSpec, EstimatorDiagnostics
 
 FloatArray = npt.NDArray[np.float64]
@@ -29,17 +29,18 @@ def _freeze(*arrays: np.ndarray) -> None:
 
 
 class EstimationWindow(BaseModel):
-    """Complete-case window of simple returns for eligible assets (Spec 02 §3.1).
+    """Complete-case window of returns for eligible assets (Spec 02 §3.1, Rev 3).
 
     Attributes
     ----------
-    values : ndarray (L', N') float64   simple daily returns, no NaN
+    values : ndarray (L', N') float64   daily returns of type ``kind``, no NaN
     dates : ndarray (L',) datetime64[D]
     assets : tuple[str, ...]            eligible assets, in the panel's column order
     universe : tuple[str, ...]          every column of the source panel, in order
     excluded : dict[str, str]           ineligible asset -> reason ("coverage")
     end : date                          last date allowed in the window
     length : int                        requested window length (sessions)
+    kind : "simple" | "log"             return type (Spec 02 Rev 3 R2)
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -51,6 +52,7 @@ class EstimationWindow(BaseModel):
     excluded: dict[str, str]
     end: dt.date
     length: int
+    kind: ReturnKind = "simple"
 
     @model_validator(mode="after")
     def _check(self) -> EstimationWindow:
@@ -108,6 +110,7 @@ def estimation_window(
     length: int = DEFAULT_COV_WINDOW,
     *,
     min_obs: int | None = None,
+    kind: ReturnKind = "simple",
 ) -> EstimationWindow:
     """Select the last ``length`` sessions up to ``end`` and apply eligibility.
 
@@ -119,13 +122,16 @@ def estimation_window(
     Parameters
     ----------
     panel : ReturnPanel
-        Must have ``kind == "simple"`` (Spec 00 §3).
+        Must have ``panel.kind == kind``.
     end : date
         Last date allowed in the window (inclusive).
     length : int
         Window length in sessions (rows of the panel).
     min_obs : int, optional
         Minimum observations; default ``ceil(length * MIN_COVERAGE)``.
+    kind : {"simple", "log"}
+        Expected return type (Spec 02 Rev 3): ``"simple"`` for covariance fed to
+        optimizers (Spec 00 §3), ``"log"`` for dependence / copula models (Spec 05).
 
     Returns
     -------
@@ -134,14 +140,18 @@ def estimation_window(
     Raises
     ------
     TypeError
-        ``panel.kind`` is not ``"simple"``.
+        ``panel.kind`` differs from ``kind``.
     ValueError
         ``length < 2``, ``min_obs < 2`` or infinite values in the window.
     InsufficientDataError
         No eligible asset, or fewer than ``min_obs`` complete-case rows.
     """
-    if panel.kind != "simple":
-        raise TypeError("covariance for optimizers requires simple returns (Spec 00 §3)")
+    if kind not in ("simple", "log"):
+        raise ValueError(f"kind must be 'simple' or 'log', got {kind!r}")
+    if panel.kind != kind:
+        if kind == "simple":
+            raise TypeError("covariance for optimizers requires simple returns (Spec 00 §3)")
+        raise TypeError(f"expected a {kind!r} return panel, got {panel.kind!r}")
     if length < 2:
         raise ValueError(f"length must be >= 2, got {length}")
     min_obs = math.ceil(length * MIN_COVERAGE) if min_obs is None else min_obs
@@ -181,6 +191,7 @@ def estimation_window(
         excluded=excluded,
         end=end,
         length=length,
+        kind=kind,
     )
 
 
@@ -193,7 +204,14 @@ def sample_covariance(window: EstimationWindow) -> Covariance:
     -------
     Covariance
         ``matrix`` shape ``(N', N')`` in the window's asset order.
+
+    Raises
+    ------
+    TypeError
+        ``window.kind`` is not ``"simple"`` (Spec 02 Rev 3 R2).
     """
+    if window.kind != "simple":
+        raise TypeError("covariance for optimizers requires a simple-return window (Spec 00 §3)")
     x = window.values
     centered = x - x.mean(axis=0, keepdims=True)
     sigma = centered.T @ centered / (x.shape[0] - 1)

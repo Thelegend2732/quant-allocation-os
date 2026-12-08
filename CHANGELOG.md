@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 2 implementation — copulas and tail risk, Spec 05)
+- **Phase 2 closed (2026-12-08).** Specs 04 and 05 delivered.
+- `quant_os.risk.dependence`: mid-rank pseudo-observations (`u = R/(T+1)`, log-return windows only), Kendall τ_b matrix, empirical lower/upper tail-dependence matrices with minimum tail count, exact Gaussian tail-concentration benchmark via Owen's T and excess tail dependence Δ_L with standard errors, `tail_dependence` bundle.
+- `quant_os.risk.copulas`: Gaussian and Student-t copulas (τ inversion, Higham nearest-correlation repair with eigenvalue floor, profile-MLE ν on [2, 50]), bivariate Clayton / Gumbel / survival-Gumbel with AIC selection, closed-form tail dependence, simulation (Kanter positive-stable frailty for Gumbel).
+- `quant_os.risk.margins`: semiparametric margins (empirical body + GPD tails at 10%) with heavy-tail flag; `quant_os.risk.tail`: historical (Acerbi–Tasche), Gaussian and copula-simulated VaR/ES with Monte Carlo standard error and Euler component ES; `kupiec_pof` / `var_exceedances` in `risk.evaluation`.
+- Spec 02 Rev 3: `estimation_window(..., kind=)`; covariance estimators reject log-return windows.
+- `quant_os.api.tail` (`dependence_history`, `tail_risk_history`, `var_backtest`, strict PIT per month-end), `quant_os.viz.tail` (8 figures) and `scripts/run_tail_phase2.py` writing `reports/tail_phase2.html`.
+- Tail report on the 14 ETFs (226 month-ends, 2008-02-29 to 2026-11-30): t-copula ν̂ median 8.3 (3.5 at the GFC trough, never at a bound); mean pairwise Δ_L rises from 0.03 to 0.11 into the GFC while Pearson ρ halves; t-copula ES99 averages 1.37× the Gaussian parametric ES99 (most of it from the GPD margins, +5–9% from tail dependence); Kupiec tests do not reject the 99% VaR of HRP.
+- Spec 05 Rev 1 approved (R1–R10): corrected test claims (t→Gaussian gap is O(1/ν), GPD ξ bias at 10% threshold, TCE as non-coherence example, finite-p λ), shortened GFC "before" window, p = 0.10 pairwise GFC panel, renormalized HRP weights with `weight_dropped`, additive API.
+- 81 new tests (properties with hypothesis, dirty data, look-ahead, asymptotics, skfolio / scipy cross-checks). Full suite: 503 passed.
+
 ### Added (Phase 2 implementation)
 - `quant_os.risk`: Ledoit-Wolf (identity / diagonal / constant-correlation targets) and OAS shrinkage, EWMA covariance, Marčenko-Pastur fit (kde / Laloux), RMT denoising (constant residual / targeted shrinkage) and detoning, all behind `estimate_covariance(window, CovarianceSpec)` with per-window `EstimatorDiagnostics`. Default spec is bitwise the Phase 0 sample covariance.
 - `quant_os.risk.evaluation` (ex-post, isolated): relative Frobenius loss, variance-forecast ratio, unconstrained GMV weights and realized volatility, turnover.

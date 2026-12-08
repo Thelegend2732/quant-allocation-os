@@ -118,6 +118,8 @@ def estimate_covariance(
     DegenerateAssetError, InsufficientDataError, NumericalError, ValueError
     """
     spec = CovarianceSpec() if spec is None else spec
+    if window.kind != "simple":
+        raise TypeError("covariance for optimizers requires a simple-return window (Spec 00 §3)")
     x, assets, excluded = _degenerate_guard(window, on_degenerate)
     t, n = x.shape
     sigma_raw, t_eff, delta, target = _base(x, spec)

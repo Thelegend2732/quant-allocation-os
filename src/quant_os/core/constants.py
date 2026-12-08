@@ -43,3 +43,17 @@ RMT_MIN_ASSETS: Final[int] = 4
 MP_SIGMA2_BOUNDS: Final[tuple[float, float]] = (1e-5, 1.0 - 1e-5)
 MP_GRID_POINTS: Final[int] = 1000
 EVAL_HORIZON: Final[int] = 21  # Spec 04 Q12: ex-post evaluation horizon (sessions)
+
+# Spec 05 §9.6 — copulas, tail dependence and tail risk (module defaults)
+DEFAULT_COPULA_WINDOW: Final[int] = 3 * TRADING_DAYS  # 756 sessions (Q2)
+TAIL_QUANTILE: Final[float] = 0.05
+TAIL_GRID: Final[tuple[float, ...]] = (0.01, 0.025, 0.05, 0.10, 0.20)
+TAIL_MIN_COUNT: Final[int] = 25  # minimum k = floor(p T) for empirical tail dependence
+TIE_WARN_FRACTION: Final[float] = 0.20
+T_COPULA_NU_BOUNDS: Final[tuple[float, float]] = (2.0, 50.0)
+NEAR_CORR_MAX_ITER: Final[int] = 100
+CORR_EIG_FLOOR: Final[float] = 1e-8
+GPD_TAIL_FRACTION: Final[float] = 0.10
+GPD_MIN_EXCEEDANCES: Final[int] = 30
+ES_LEVELS: Final[tuple[float, ...]] = (0.95, 0.99)
+COPULA_SIM_PATHS: Final[int] = 100_000

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §16) · together with Spec 02 Rev 3 |
+| Status | **APPROVED — 2026-12-08** (decisions in §16) · together with Spec 02 Rev 3 · Rev 1 (§17) APPROVED 2026-12-08 · **IMPLEMENTED** |
 | Packages | `quant_os.risk` (pseudo-observations, margins, copulas, tail dependence, tail risk), `quant_os.viz` (tail figures), `quant_os.api` (dependence / tail-risk history), `scripts/` (Phase 2 tail report) |
 | Depends on | Spec 00 (conventions), Spec 01/03 (`load_returns`, 14-ETF universe), Spec 02 (`estimation_window`, eligibility, HRP), Spec 04 (degenerate guard, `ensure_psd`, `NumericalWarning`, evaluation isolation pattern) |
 | Delivery | **Phase 2**, roadmap item 3 ("Copula-based dependence (Gaussian, Student-t) for tail co-movement") + its share of item 4 (validation). Phase 2 closes when Specs 04 and 05 are both delivered (Spec 04 Q1). |
@@ -529,3 +529,20 @@ All open questions of §15 resolved by the project owner on 2026-12-08, **each p
 | Q14 | `ROADMAP.md` Phase 2 items 1, 2 and 4 ticked with this approval; Phase 2 closes when Spec 05 is implemented. |
 
 Also approved: Spec 02 Rev 3; no new dependency.
+
+## 17. Revision 1 — implementation findings (APPROVED 2026-12-08)
+
+Raised while implementing. No approved decision changes; R1–R5 correct claims about **tests**, R6–R8 record how the report handles data limits, R9–R10 record additive API detail and one equivalent rewrite of a formula.
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §11.3 C2 | The t → Gaussian log-density gap is **O(1/ν)**, not numerical noise: on extreme rows it is ≈ 2.8e-6 at ν = 1e8. C2 now checks `1e-6` at **ν = 1e10** and asserts the 10× decay per decade of ν. | max gap 2.8e-2, 2.8e-3, 2.8e-4 at ν = 1e4, 1e5, 1e6. |
+| R2 | §5, §11.4 G2 | At the default 10% threshold the GPD fit of a t(3) tail is **biased low** (ξ̂ ≈ 0.24–0.28 vs 1/3: the GPD is only the asymptotic excess law). G2 now checks recovery at a 1% threshold (ξ̂ ∈ [0.29, 0.38]) and that the 10% estimate is lower. Consequence: semiparametric ES99 can be mildly **understated** for very heavy tails; `GPD_TAIL_FRACTION` stays 0.10 (75 exceedances at T = 756 — a 1% threshold would leave 7). | `T = 1e5`, seeds 42, 1, 2, 3: ξ̂ at 10% = 0.24–0.28; at 1% = 0.33. |
+| R3 | §11.5 R2 | The spec's counter-example was wrong: the plain mean of the ⌈m⌉ worst losses **is** coherent (it is ES at level ⌈m⌉/T). The non-coherent estimator is the tail conditional expectation `E[ℓ \| ℓ ≥ VaR]` with ties; the test uses it (`ℓ₁ = (3,2,2,1)`, `ℓ₂ = (1,0,0,0)`, α = 0.7: 2.667 > 2.333 + 0.25). | — |
+| R4 | §11.2 L3 | At p = 0.01 the empirical estimator converges to the **finite-p** concentration `L(p)`, not to the limit λ. For the t copula (ρ = 0.5, ν = 4) `L(0.01) = 0.2877` (bivariate-t cdf) vs `λ = 0.2532`; L3 compares to `L(0.01)` within 3·se. For Gumbel / survival Gumbel only the dependent tail is checked: the other tail has intermediate dependence and is still ≈ 0.14 at p = 0.01. | λ̂_L(0.01) = 0.294 on seed 42. |
+| R5 | §11.1 P8, §11.8 | Tolerances set by the references' own precision: Owen's-T benchmark vs `multivariate_normal.cdf` at `1e-6` (Genz integration error), Higham's 3×3 example at `1e-4` (published to 4 decimals). | Owen vs Genz agree to 3e-15 at p = 0.05, to ~1e-7 at p = 0.01. |
+| R6 | §12.1 | The data lake starts 2005-01-04, so the GFC **"before" window** (ending 2007-10-09) has only 696 sessions < `min_obs = 719`. The report uses all available sessions (`min_obs = ⌈0.95·696⌉`) and labels the window "shortened". The rolling history starts at the first month-end with a full 756-session window, **2008-01-31**. | `InsufficientDataError` on the strict window. |
+| R7 | §12.1, Q13 | The pairwise-complete GFC panel uses **p = 0.10**: SPY–HYG has 481 and SPY–EMB 305 common sessions in the window ending 2009-03-09, so `k = ⌊0.05·T⌋` = 24 / 15 < `TAIL_MIN_COUNT`. Likewise `TAIL_GRID` points 0.01 and 0.025 are infeasible at T = 756 (k = 7, 18); the tail-concentration figure uses q ≥ 0.05. | — |
+| R8 | §9.4 | HRP weights (252-session simple window) can sit on assets not yet eligible in the 756-session tail window (HYG/EMB/DBC in 2008–2010). `tail_risk_history` drops them, renormalizes the rest and records `weight_dropped` per date and portfolio. | — |
+| R9 | §9.2–9.4 | Additive API: `tail_risk_many` (several portfolios share one simulation; `tail_risk` delegates to it), `api.tail.log_window`, `var_backtest` (detail + Kupiec summary), `tail_risk_history(..., extra_copulas=)`, `DependenceHistory.pairs_frame / summary_frame`, `tail_concentration_se`, `min_count` keyword on `empirical_tail_dependence`, `PseudoObservations.values`, `EmpiricalTail.max_share_single_date`, `MarginModel.heavy_tail`, `kupiec_pof` / `var_exceedances` in `risk.evaluation`. `tail_dependence` requires `CopulaSpec(family="student_t")`. | — |
+| R10 | §7.1 | Upper-tail indicator written `B = 1{R ≥ T + 1 − k}` (identical to `R > T − k` for integer ranks) so the lower/upper swap under negation is exact with mid-ranks (P2). | — |

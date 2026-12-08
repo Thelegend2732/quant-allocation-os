@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import numpy.typing as npt
+from scipy import stats
 from scipy.linalg import LinAlgError, cho_factor, cho_solve
 
 from quant_os.core.constants import TRADING_DAYS
@@ -107,3 +108,36 @@ def turnover(w_prev: npt.ArrayLike, w_next: npt.ArrayLike) -> float:
     if a.shape != b.shape:
         raise ValueError(f"shape mismatch {a.shape} vs {b.shape}")
     return 0.5 * float(np.abs(b - a).sum())
+
+
+def var_exceedances(realized_losses: npt.ArrayLike, var: npt.ArrayLike) -> npt.NDArray[np.bool_]:
+    """Exceedance indicator ``ℓ_{t+1} > VaR_t`` (Spec 05 Q12; ex-post, look-ahead by design)."""
+    lo = np.asarray(realized_losses, dtype=np.float64)
+    v = np.asarray(var, dtype=np.float64)
+    if lo.shape != v.shape:
+        raise ValueError("realized_losses and var must have the same shape")
+    return lo > v
+
+
+def kupiec_pof(n_exceed: int, n_obs: int, alpha: float) -> tuple[float, float]:
+    """Kupiec (1995) proportion-of-failures LR test of ``P(ℓ > VaR_α) = 1 − α``.
+
+    ``LR = −2 ln[(1−p)^{n−x} p^x] + 2 ln[(1−x/n)^{n−x} (x/n)^x]`` with ``p = 1 − α``,
+    asymptotically ``χ²₁``. Returns ``(LR, p_value)``.
+    """
+    if not 0.0 < alpha < 1.0 or n_obs <= 0 or not 0 <= n_exceed <= n_obs:
+        raise ValueError("need 0 < alpha < 1 and 0 <= n_exceed <= n_obs > 0")
+    p = 1.0 - alpha
+    x, n = float(n_exceed), float(n_obs)
+    phat = x / n
+
+    def _ll(q: float) -> float:
+        out = 0.0
+        if n - x > 0:
+            out += (n - x) * np.log1p(-q) if q < 1.0 else -np.inf
+        if x > 0:
+            out += x * np.log(q) if q > 0.0 else -np.inf
+        return float(out)
+
+    lr = max(-2.0 * (_ll(p) - _ll(phat)), 0.0)
+    return lr, float(stats.chi2.sf(lr, 1))

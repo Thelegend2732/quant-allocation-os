@@ -1,4 +1,4 @@
-"""Risk estimation: windows, covariance estimators, correlation, distances (Specs 02, 04)."""
+"""Risk estimation: windows, covariance estimators, copulas and tail risk (Specs 02, 04, 05)."""
 
 from quant_os.risk.covariance import (
     Covariance,
@@ -11,6 +11,35 @@ from quant_os.risk.covariance import (
     estimation_window,
     sample_covariance,
 )
+from quant_os.risk.copulas import (
+    ArchimedeanFit,
+    BivariateSelection,
+    CopulaFit,
+    CopulaSpec,
+    GaussianCopulaFit,
+    StudentTCopulaFit,
+    copula_tail_dependence,
+    fit_archimedean,
+    fit_copula,
+    fit_gaussian_copula,
+    fit_t_copula,
+    nearest_correlation,
+    select_bivariate,
+    simulate_copula,
+    t_tail_dependence,
+)
+from quant_os.risk.dependence import (
+    EmpiricalTail,
+    PseudoObservations,
+    TailDependence,
+    empirical_tail_dependence,
+    gaussian_tail_concentration,
+    kendall_tau_matrix,
+    pseudo_observations,
+    tail_concentration_se,
+    tail_dependence,
+    tau_to_rho,
+)
 from quant_os.risk.estimators import effective_rank, estimate_covariance
 from quant_os.risk.ewma import EWMAResult, ewma_covariance, ewma_weights
 from quant_os.risk.rmt import (
@@ -22,6 +51,7 @@ from quant_os.risk.rmt import (
     marchenko_pastur_pdf,
     rmt_denoise,
 )
+from quant_os.risk.margins import MarginModel, MarginSpec, fit_margins, simulate_returns
 from quant_os.risk.shrinkage import ShrinkageResult, ledoit_wolf, oas
 from quant_os.risk.specs import (
     CovarianceSpec,
@@ -33,8 +63,23 @@ from quant_os.risk.specs import (
     OASSpec,
     SampleSpec,
 )
+from quant_os.risk.tail import (
+    TailRiskReport,
+    TailRiskSpec,
+    VaREs,
+    component_es,
+    gaussian_var_es,
+    historical_var_es,
+    simulated_var_es,
+    tail_risk,
+    tail_risk_many,
+)
 
 __all__ = [
+    "ArchimedeanFit",
+    "BivariateSelection",
+    "CopulaFit",
+    "CopulaSpec",
     "Covariance",
     "CovarianceSpec",
     "DenoiseResult",
@@ -42,29 +87,63 @@ __all__ = [
     "DetoneSpec",
     "EWMAResult",
     "EWMASpec",
+    "EmpiricalTail",
     "EstimationWindow",
     "EstimatorDiagnostics",
+    "GaussianCopulaFit",
     "LedoitWolfSpec",
     "LinkageInput",
     "MPFitResult",
+    "MarginModel",
+    "MarginSpec",
     "OASSpec",
+    "PseudoObservations",
     "SampleSpec",
     "ShrinkageResult",
+    "StudentTCopulaFit",
+    "TailDependence",
+    "TailRiskReport",
+    "TailRiskSpec",
+    "VaREs",
+    "component_es",
+    "copula_tail_dependence",
     "corr_distance",
     "cov_to_corr",
     "degenerate_mask",
     "detone",
     "distance_of_distances",
     "effective_rank",
+    "empirical_tail_dependence",
     "estimate_covariance",
     "estimation_window",
     "ewma_covariance",
     "ewma_weights",
+    "fit_archimedean",
+    "fit_copula",
+    "fit_gaussian_copula",
+    "fit_margins",
     "fit_mp_sigma2",
+    "fit_t_copula",
+    "gaussian_tail_concentration",
+    "gaussian_var_es",
+    "historical_var_es",
+    "kendall_tau_matrix",
     "ledoit_wolf",
     "marchenko_pastur_bounds",
     "marchenko_pastur_pdf",
+    "nearest_correlation",
     "oas",
+    "pseudo_observations",
     "rmt_denoise",
     "sample_covariance",
+    "select_bivariate",
+    "simulate_copula",
+    "simulate_returns",
+    "simulated_var_es",
+    "t_tail_dependence",
+    "tail_concentration_se",
+    "tail_dependence",
+    "tail_risk",
+    "tail_risk_many",
+    "tau_to_rho",
 ]
