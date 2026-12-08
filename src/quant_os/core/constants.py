@@ -68,3 +68,15 @@ RB_MAX_ITER: Final[int] = 100
 FRONTIER_POINTS: Final[int] = 20
 OPT_SCENARIO_PATHS: Final[int] = 20_000  # copula scenarios for optimization (Q4)
 DEFAULT_SOLVER: Final[str] = "CLARABEL"
+
+# Spec 07 — Black-Litterman return model and mean-variance (module constants)
+DEFAULT_RISK_AVERSION: Final[float] = 2.5  # δ, frequency-free (He & Litterman 1999; Q2)
+DEFAULT_TARGET_SHARPE: Final[float] = 0.35  # annualized SR* of w_eq when delta="target_sharpe"
+DEFAULT_BL_TAU: Final[float] = 0.05  # τ (Q4)
+VIEW_SIGNAL_IC: Final[float] = 0.10  # κ in q = κ·σ_ann(p)·s (Grinold-Kahn; Q9)
+MOMENTUM_LOOKBACK: Final[int] = TRADING_DAYS  # 12-month window (sessions)
+MOMENTUM_SKIP: Final[int] = 21  # skip the last month (12-1 momentum)
+MOMENTUM_N: Final[int] = 3  # assets per leg
+MACRO_Z_WINDOW: Final[int] = 5 * TRADING_DAYS  # 1,260 sessions for macro z-scores
+SIGNAL_Z_CLIP: Final[float] = 3.0
+MAX_SHARPE_K_FLOOR: Final[float] = 1e-12  # Charnes-Cooper scale below this ⇒ unbounded

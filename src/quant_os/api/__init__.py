@@ -8,6 +8,8 @@ from quant_os.api.allocation import (
     asset_class_map,
     growth_since,
     optimization_inputs,
+    return_model,
+    risk_free_at,
 )
 
 from quant_os.api.hrp import HRPHistory, hrp_allocation, hrp_history, month_end_sessions
@@ -29,6 +31,8 @@ __all__ = [
     "asset_class_map",
     "growth_since",
     "optimization_inputs",
+    "return_model",
+    "risk_free_at",
     "DependenceHistory",
     "TailRiskHistory",
     "dependence_history",

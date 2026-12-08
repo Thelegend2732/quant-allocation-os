@@ -1,4 +1,4 @@
-"""Point-in-time allocation entry points (Spec 06 §10). I/O happens here, not in the math.
+"""Point-in-time allocation entry points (Spec 06 §10, Spec 07 §11). I/O happens here, not in the math.
 
 Every decision at ``t`` loads data with ``as_of=t`` (strict PIT, Spec 02 Q8). The
 covariance window is loaded exactly as ``hrp_allocation`` does, so HRP through this
@@ -20,6 +20,8 @@ import polars as pl
 from quant_os.api.hrp import _db_sessions, month_end_sessions
 from quant_os.api.risk import _future_block
 from quant_os.core.constants import (
+    MACRO_Z_WINDOW,
+    MOMENTUM_LOOKBACK,
     DEFAULT_COV_WINDOW,
     DEFAULT_SCENARIO_WINDOW,
     DEFAULT_SEED,
@@ -29,7 +31,7 @@ from quant_os.core.constants import (
 from quant_os.core.errors import InsufficientDataError
 from quant_os.core.returns import log_to_simple
 from quant_os.data.calendar import shift_sessions
-from quant_os.data.loaders import load_returns
+from quant_os.data.loaders import load_macro, load_returns, load_risk_free
 from quant_os.data.registry import load_asset_registry
 from quant_os.data.settings import Settings
 from quant_os.optimizers.base import (
@@ -39,7 +41,25 @@ from quant_os.optimizers.base import (
     OptimizerSpec,
     ScenarioSet,
 )
+from quant_os.optimizers.black_litterman import (
+    BlackLittermanSpec,
+    EquilibriumSpec,
+    HistoricalMeanSpec,
+    build_return_model,
+)
 from quant_os.optimizers.constraints import ConstraintSet, drift_weights
+from quant_os.optimizers.return_model import ReturnModel
+from quant_os.optimizers.views import (
+    MACRO_SIGNALS,
+    Inactive,
+    SignalViewSpec,
+    ViewCandidate,
+    active_views,
+    load_view_file,
+    macro_carry_view,
+    momentum_view,
+    static_candidate,
+)
 from quant_os.optimizers.engine import allocate
 from quant_os.risk.copulas import CopulaSpec, fit_copula
 from quant_os.risk.covariance import cov_to_corr, estimation_window
@@ -50,6 +70,83 @@ from quant_os.risk.margins import fit_margins, simulate_returns
 from quant_os.risk.specs import CovarianceSpec
 
 ScenarioSource = Literal["none", "historical", "copula"]
+AnyReturnSpec = HistoricalMeanSpec | EquilibriumSpec | BlackLittermanSpec
+RF_LOOKBACK = 30  # sessions searched back for the latest known T-bill rate
+
+
+def risk_free_at(t: dt.date, settings: Settings, sessions: Any) -> float:
+    """Latest daily ``r_f`` known at the close of ``t`` (DTB3, Spec 00 §3; Spec 07 E13)."""
+    rf = load_risk_free(shift_sessions(sessions, t, RF_LOOKBACK), t, as_of=t, settings=settings)
+    ok = np.isfinite(rf.values)
+    if not ok.any():
+        raise InsufficientDataError(f"no risk-free rate known at {t}")
+    return float(rf.values[ok][-1])
+
+
+def _signal_candidates(views: Sequence[Any], t: dt.date, assets: tuple[str, ...],
+                       classes: dict[str, str], settings: Settings, sessions: Any,
+                       ) -> list[ViewCandidate | Inactive]:
+    """Resolve active static and signal views at ``t`` from PIT data (Spec 07 §6.1–6.2)."""
+    out: list[ViewCandidate | Inactive] = []
+    for v in active_views(views, t):  # a handful of views (non-temporal)
+        if not isinstance(v, SignalViewSpec):
+            out.append(static_candidate(v))
+            continue
+        if v.signal == "momentum_xs":
+            lookback = int(v.params.get("lookback", MOMENTUM_LOOKBACK))
+            panel = load_returns(assets, shift_sessions(sessions, t, lookback - 1), t, kind="log",
+                                 as_of=t, settings=settings)
+            out.append(momentum_view(v, panel.values, assets, classes))
+            continue
+        series = MACRO_SIGNALS[v.signal][0]
+        window = int(v.params.get("window", MACRO_Z_WINDOW))
+        try:
+            mp = load_macro([series], shift_sessions(sessions, t, window - 1), t, as_of=t,
+                            mode="vintage", settings=settings)
+        except (FileNotFoundError, InsufficientDataError):
+            out.append(Inactive(v.name, "signal_data_unavailable"))
+            continue
+        out.append(macro_carry_view(v, mp.values[:, 0]))
+    return out
+
+
+def return_model(
+    assets: Sequence[str],
+    as_of: dt.date,
+    spec: AnyReturnSpec,
+    *,
+    cov: Any,
+    settings: Settings | None = None,
+    sessions: Any = None,
+) -> ReturnModel:
+    """PIT ``ReturnModel`` at the close of ``as_of`` on ``cov.assets`` (Spec 07 §3, §11).
+
+    Loads ``r_f`` (DTB3 as known at ``t``), the 756-session window (historical), signal
+    inputs (log returns, macro vintages) and view files; the math is pure.
+    """
+    settings = settings or Settings()
+    sessions = _db_sessions(settings) if sessions is None else sessions
+    rf = risk_free_at(as_of, settings, sessions)
+    if isinstance(spec, HistoricalMeanSpec):
+        lo = shift_sessions(sessions, as_of, spec.window - 1)
+        panel = load_returns(assets, lo, as_of, kind="simple", as_of=as_of, settings=settings)
+        win = estimation_window(panel, as_of, spec.window)
+        if not set(cov.assets) <= set(win.assets):
+            raise InsufficientDataError(
+                f"historical mean window lacks {sorted(set(cov.assets) - set(win.assets))}")
+        rfs = load_risk_free(lo, as_of, as_of=as_of, settings=settings).values
+        rf_mean = float(np.nanmean(rfs)) if np.isfinite(rfs).any() else rf
+        pos = {a: i for i, a in enumerate(win.assets)}
+        mu = win.values.mean(axis=0)[[pos[a] for a in cov.assets]] - rf_mean
+        return build_return_model(spec, cov, rf, historical_mu_excess=mu, as_of=as_of)
+    cands: list[ViewCandidate | Inactive] = []
+    if isinstance(spec, BlackLittermanSpec):
+        views = list(spec.views)
+        if spec.views_file is not None:
+            views += list(load_view_file(spec.views_file))
+        cands = _signal_candidates(views, as_of, tuple(cov.assets), asset_class_map(cov.assets),
+                                   settings, sessions)
+    return build_return_model(spec, cov, rf, candidates=cands, as_of=as_of)
 
 
 def asset_class_map(assets: Sequence[str]) -> dict[str, str]:
@@ -91,7 +188,8 @@ def optimization_inputs(
     n_paths: int = OPT_SCENARIO_PATHS,
     seed: int = DEFAULT_SEED,
     w_prev: np.ndarray | None = None,
-    mu: Literal["historical"] | None = None,
+    mu: Literal["historical"] | AnyReturnSpec | None = None,
+    returns_required: bool = True,
     on_degenerate: Literal["raise", "exclude"] = "raise",
     settings: Settings | None = None,
     sessions: Any = None,
@@ -101,6 +199,9 @@ def optimization_inputs(
     Without enough history for the scenario window, ``scenarios`` is ``None`` unless
     ``scenarios_required`` (then ``InsufficientDataError``). ``mu="historical"`` adds the
     mean daily simple return of the scenario window (illustrative frontier only, Q11).
+    A ``ReturnModelSpec`` (Spec 06 Rev 2 R4) builds a PIT ``ReturnModel``: ``inputs.returns``
+    and ``inputs.mu = μ^ex + r_f``. Without enough data for it, ``InsufficientDataError``
+    unless ``returns_required=False`` (then both stay ``None``).
     """
     settings = settings or Settings()
     sessions = _db_sessions(settings) if sessions is None else sessions
@@ -120,14 +221,23 @@ def optimization_inputs(
             raise
         scen = None
     mu_vec = None
-    if mu == "historical" and scen is not None and scen.kind == "historical":
-        pos = {a: i for i, a in enumerate(scen.assets)}
-        if set(cov.assets) <= set(pos):
-            mu_vec = scen.values.mean(axis=0)[[pos[a] for a in cov.assets]]
+    rm = None
+    if mu == "historical":
+        if scen is not None and scen.kind == "historical":
+            pos = {a: i for i, a in enumerate(scen.assets)}
+            if set(cov.assets) <= set(pos):
+                mu_vec = scen.values.mean(axis=0)[[pos[a] for a in cov.assets]]
+    elif mu is not None:
+        try:
+            rm = return_model(assets, as_of, mu, cov=cov, settings=settings, sessions=sessions)
+            mu_vec = rm.mu_total
+        except InsufficientDataError:
+            if returns_required:
+                raise
     return OptimizationInputs(
         as_of=as_of, universe=tuple(assets), cov=cov, clustering_corr=cc, scenarios=scen,
         mu=mu_vec, asset_classes=asset_class_map(assets), w_prev=w_prev,
-        excluded=dict(win.excluded),
+        excluded=dict(win.excluded), returns=rm,
     )
 
 
@@ -164,14 +274,18 @@ def allocation_histories(
     rebalance: Literal["M"] = "M",
     settings: Settings | None = None,
     quiet: bool = True,
+    return_model: AnyReturnSpec | None = None,
     **input_kwargs: Any,
 ) -> dict[tuple[str, str], AllocationHistory]:
     """Histories for every ``spec × preset`` on shared PIT inputs (Spec 06 §10, Rev 1).
 
     Scenario allocators start at the first month-end whose scenario window is complete;
     Σ-only allocators must have a full covariance window at every date (no partial
-    history, as ``hrp_history``).
+    history, as ``hrp_history``). ``return_model`` (Spec 06 Rev 2 R4) is built once per
+    date and shared; return-dependent specs start at its first available date.
     """
+    if return_model is not None:
+        input_kwargs = {**input_kwargs, "mu": return_model, "returns_required": False}
     if rebalance != "M":
         raise ValueError(f"only monthly rebalance ('M') is supported, got {rebalance!r}")
     settings = settings or Settings()
@@ -191,6 +305,10 @@ def allocation_histories(
             if spec.needs_scenarios and inputs.scenarios is None:
                 if out[key]:
                     raise InsufficientDataError(f"scenario window lost at {t} for {key}")
+                continue
+            if spec.needs_returns and inputs.returns is None:
+                if out[key]:
+                    raise InsufficientDataError(f"return model lost at {t} for {key}")
                 continue
             w_prev = None
             if out[key] and growth is not None and out[key][-1][0] == prev_date:

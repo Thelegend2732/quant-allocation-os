@@ -1,0 +1,12 @@
+# Spec 07 §6.1 / Q6, Q9 — illustrative static view for the Phase 3 report.
+# Dated at the report's as_of: never backdated into the history.
+schema_version = 1
+
+[[view]]
+name = "gold_absolute"
+kind = "absolute"
+long = { assets = ["GLD"] }
+q_ann = 0.02                       # +2% p.a. in excess of T-bills
+uncertainty = { idzorek = 0.25 }
+effective_from = 2026-11-30
+rationale = "illustrative: structural central-bank demand for gold"

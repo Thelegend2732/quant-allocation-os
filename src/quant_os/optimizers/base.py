@@ -16,6 +16,7 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from quant_os.core.constants import DEFAULT_CVAR_ALPHA, WEIGHT_SUM_TOL
+from quant_os.optimizers.return_model import ReturnModel
 from quant_os.risk.covariance import Covariance, LinkageInput
 
 FloatArray = npt.NDArray[np.float64]
@@ -81,6 +82,7 @@ class OptimizationInputs(BaseModel):
     asset_classes: dict[str, str] = {}
     w_prev: np.ndarray | None = None
     excluded: dict[str, str] = {}
+    returns: ReturnModel | None = None  # Spec 06 Rev 2 R1 (Spec 07)
 
     @model_validator(mode="after")
     def _check(self) -> OptimizationInputs:
@@ -111,6 +113,14 @@ class OptimizationInputs(BaseModel):
             object.__setattr__(self, "w_prev", wp)
         if not np.isfinite(self.cov.matrix).all():
             raise ValueError("covariance contains non-finite values")
+        if self.returns is not None:  # Spec 06 Rev 2 R1
+            rm = self.returns
+            if rm.assets != self.cov.assets:
+                raise ValueError("returns.assets must equal cov.assets")
+            if not np.array_equal(rm.cov_prior, self.cov.matrix):
+                raise ValueError("returns.cov_prior must equal cov.matrix")
+            if self.mu is None or not np.array_equal(self.mu, rm.mu_excess + rm.rf_daily):
+                raise ValueError("inputs.mu must equal returns.mu_excess + returns.rf_daily")
         _freeze(self.clustering_corr, self.mu, self.w_prev)
         return self
 
@@ -126,6 +136,10 @@ class _Spec(BaseModel):
 
     @property
     def needs_scenarios(self) -> bool:
+        return False
+
+    @property
+    def needs_returns(self) -> bool:
         return False
 
 
@@ -251,9 +265,59 @@ class CVaRSpec(_Spec):
         return f"cvar[{tag},{self.alpha:g}]"
 
 
+class MeanVarianceSpec(_Spec):
+    """Mean-variance (Spec 07 §4.4): utility, target-return min-variance, max-Sharpe."""
+
+    kind: Literal["mean_variance"] = "mean_variance"
+    objective: Literal["utility", "min_variance", "max_sharpe"] = "utility"
+    risk_aversion: float | None = None  # γ; None ⇒ δ of the return model
+    target_return: float | None = None  # annualized arithmetic; min_variance only
+    target_basis: Literal["excess", "total"] = "excess"
+    cov_source: Literal["prior", "posterior"] = "posterior"
+    turnover_penalty: float = 0.0
+
+    @field_validator("risk_aversion")
+    @classmethod
+    def _g(cls, v: float | None) -> float | None:
+        if v is not None and not (v > 0.0 and np.isfinite(v)):
+            raise ValueError("risk_aversion must be finite and > 0")
+        return v
+
+    @field_validator("turnover_penalty")
+    @classmethod
+    def _k(cls, v: float) -> float:
+        if v < 0.0 or not np.isfinite(v):
+            raise ValueError("turnover_penalty must be finite and >= 0")
+        return v
+
+    @model_validator(mode="after")
+    def _check(self) -> MeanVarianceSpec:
+        if (self.objective == "min_variance") != (self.target_return is not None):
+            raise ValueError("target_return is required iff objective == 'min_variance'")
+        if self.target_return is not None and not np.isfinite(self.target_return):
+            raise ValueError("target_return must be finite")
+        if self.objective == "max_sharpe" and self.turnover_penalty > 0.0:
+            raise ValueError("turnover_penalty is not supported for max_sharpe (Spec 07 §8.3)")
+        return self
+
+    @property
+    def needs_returns(self) -> bool:
+        return True
+
+    def label(self) -> str:
+        cov = "Sigma_BL" if self.cov_source == "posterior" else "Sigma"
+        if self.objective == "utility":
+            g = "delta" if self.risk_aversion is None else f"{self.risk_aversion:g}"
+            return f"mean_variance[utility,gamma={g},{cov}]"
+        if self.objective == "min_variance":
+            tag = "ex" if self.target_basis == "excess" else "tot"
+            return f"mean_variance[min_variance,target={self.target_return:.4g}{tag},{cov}]"
+        return f"mean_variance[max_sharpe,{cov}]"
+
+
 OptimizerSpec = Annotated[
     EqualWeightSpec | InverseVolSpec | GMVSpec | HRPSpec | HERCSpec | RiskBudgetSpec
-    | NCOSpec | CVaRSpec,
+    | NCOSpec | CVaRSpec | MeanVarianceSpec,
     Field(discriminator="kind"),
 ]
 
@@ -273,6 +337,24 @@ class ExAnteRisk(BaseModel):
     effective_n: float
     effective_bets: float
     max_weight: float
+
+
+class ExpectedReturnReport(BaseModel):
+    """Ex-ante return view of a weight vector (Spec 06 Rev 2 R2, Spec 07)."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    return_model: str
+    mu_excess_ann: np.ndarray  # (N,) full universe, NaN for ineligible
+    portfolio_excess_ann: float
+    portfolio_total_ann: float
+    vol_ann: float
+    sharpe_ex_ante: float | None
+
+    @model_validator(mode="after")
+    def _check(self) -> ExpectedReturnReport:
+        _freeze(self.mu_excess_ann)
+        return self
 
 
 class ConstraintStatus(BaseModel):
@@ -332,6 +414,7 @@ class AllocationResult(BaseModel):
     solver: SolverReport | None
     params: dict[str, Any]
     extras: dict[str, Any] = {}
+    expected: ExpectedReturnReport | None = None  # Spec 06 Rev 2 R2
 
     @model_validator(mode="after")
     def _check(self) -> AllocationResult:
@@ -415,6 +498,10 @@ class AllocationHistory(BaseModel):
                 "rb_deviation": r.extras.get("rb_deviation"),
                 "binding": ";".join(r.constraints.binding_names()),
             })
+            if r.expected is not None:  # Spec 06 Rev 2 R2 (Spec 07)
+                rows[-1].update(exp_excess_ann=r.expected.portfolio_excess_ann,
+                                exp_vol_ann=r.expected.vol_ann,
+                                sharpe_ex_ante=r.expected.sharpe_ex_ante)
         return pl.DataFrame(rows, infer_schema_length=None)
 
 

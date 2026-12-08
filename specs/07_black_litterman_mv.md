@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §17) · together with Spec 06 Rev 2 (§4.5 here, recorded in Spec 06 §19) |
+| Status | **APPROVED — 2026-12-08** (decisions in §17) · Rev 1 (§18) **APPROVED — 2026-12-08** · **IMPLEMENTED — 2026-12-08** (Phase 3 closed) · together with Spec 06 Rev 2 (§4.5 here, recorded in Spec 06 §19) |
 | Packages | `quant_os.optimizers.views` (view schema, PIT signal views), `quant_os.optimizers.black_litterman` (equilibrium prior, Ω calibration, posterior), `quant_os.optimizers.mean_variance` (utility, target-return min-variance, max-Sharpe, frontier), `quant_os.viz.black_litterman` (figures), `quant_os.api.allocation` (additive: return model in the PIT input build), `config/views/` (versioned view files), `scripts/` (Phase 3 BL / MV report) |
 | Depends on | Spec 00 (conventions, Rev 2 finalization), Spec 01/03 (`load_returns`, `load_macro` PIT, `load_risk_free`, registry), Spec 02 (`estimation_window`, `Covariance`), Spec 04 (`estimate_covariance`, `CovarianceSpec`, `is_singular`), Spec 06 (+ Rev 1: `OptimizationInputs`, `AllocationResult`/`AllocationHistory`, `ConstraintSet` and presets, `omega(w, rc, k)` homogenized constraints, `finalize_weights`, `solve`, `drift_weights`, `allocation_histories`, `risk_budgeting_newton`, `cvar_weights`) |
 | Delivery | **Phase 3**, roadmap item 2 (Black-Litterman with view confidence) + mean-variance / max-Sharpe (Spec 06 non-goal). Closes Phase 3. Requires **Spec 06 Rev 2** (additive contract changes, §4.5). |
@@ -306,7 +306,7 @@ With `ω_k = 0` for `k ∈ 𝒦₁`: the posterior satisfies `P_𝒦₁ μ_BL = 
 | Quantity | Formula | Use |
 |---|---|---|
 | per-view contribution | `μ_BL − Π = Σ_k τΣ p_kᵀ λ_k` (exact additive split) | view-impact figure |
-| view consistency (Theil 1971; Fusai & Meucci 2003) | `χ²_views = (Q − PΠ)ᵀ A⁻¹ (Q − PΠ)` ~ `χ²_K` under the prior; p-value `1 − F_{χ²_K}(χ²_views)` | flags views far from equilibrium (p < 0.05 marked in the report; no automatic action) |
+| view consistency (Theil 1971; Fusai & Meucci 2003) | `χ²_views = 252 · (Q − PΠ)ᵀ A⁻¹ (Q − PΠ)` (annualized inputs, Rev 1 R9) ~ `χ²_K` under the prior; p-value `1 − F_{χ²_K}(χ²_views)` | flags views far from equilibrium (p < 0.05 marked in the report; no automatic action) |
 | per-view sensitivity | `∂χ²/∂q_k = 2 (A⁻¹(Q − PΠ))_k = 2λ_k` | which view drives inconsistency |
 | implied tilt | unconstrained `w_BL − w_eq = (1/δ) Pᵀ λ · τ` (He-Litterman's `Pᵀ Λ`) — reported as `tilt_weights_unconstrained` | "how the views move weights before constraints" |
 | posterior uncertainty | `√diag(M)·252` (annualized standard error of `μ_BL`) | error bars in the prior/posterior figure |
@@ -587,3 +587,20 @@ All open questions of §16 resolved by the project owner on 2026-12-08, **each p
 
 Also approved: Spec 06 Rev 2 (§4.5, R1–R5).
 
+
+## 18. Revision 1 — APPROVED (2026-12-08)
+
+Deviations found while implementing and running the Phase 3 report. R1–R8 describe what the code already does; R9 was a change, approved and implemented (test BL9b); R10 is a reporting note. All approved by the project owner on 2026-12-08.
+
+| # | Section | Change | Rationale |
+|---|---|---|---|
+| R1 | §6, §11 labels | Spec and return-model labels are ASCII (`bl[reference,delta=2.5,tau=0.05,he_litterman,K=3]`, `mean_variance[utility,gamma=delta,Sigma_BL]`). The report uses Greek letters only in display strings. | Windows consoles (cp1252) raise `UnicodeEncodeError` on Greek labels in logs and CSVs. |
+| R2 | §7 numerics | `polish_qp`: after CLARABEL, the utility and target-return min-variance QPs are refined on the active set (KKT solve, `ACTIVE_TOL = 1e-8`). The polish is accepted only if it is feasible to `1e-12` and its objective is no worse. It is skipped when a turnover cap or turnover penalty is present. | MV2 (BL recovers `w_eq` under `policy`) missed the target by 2e-5: `w_eq` sits exactly on the SPY 0.25 bound with a zero multiplier, a degenerate case for interior-point methods. |
+| R3 | §11 modules | `BLPosterior` and `ReturnModel` live in the leaf module `quant_os.optimizers.return_model`, re-exported from `quant_os.optimizers`. | Avoids an import cycle between `base` (`OptimizationInputs.returns`) and `black_litterman`. |
+| R4 | §4.5 / Spec 06 Rev 2 R4 | `optimization_inputs(..., mu, returns_required=True)`; `_Spec.needs_returns`. `allocation_histories(..., return_model=...)` builds the model at each date and skips specs that need returns until a model exists. | Makes the "model required" check explicit without breaking Spec 06 callers. |
+| R5 | §11 api | Public helper `risk_free_at(t, settings, sessions)`: mean DTB3 over the last 30 sessions, in daily units. | Used by every return model and the report. A single definition prevents drift. |
+| R6 | §8 results | MV `AllocationResult.extras` also carry `bl_chi2`, `bl_chi2_pvalue`, `bl_views`, `bl_dropped` when the return model is BL. | Lets the χ² history come from `AllocationHistory` with no recomputation. |
+| R7 | §5.4–§5.5 views | Adds the helpers `parse_views(text)`, `load_view_file(path)` and `default_signal_views(confidence=0.25)`, plus an extra inactive reason, `"signal_data_unavailable"` (macro or price file missing, or the PIT loader raises `InsufficientDataError`). | Report and tests share one definition of the illustrative views. A missing FRED file must deactivate the view, not abort the history. |
+| R8 | §12 report | `bl_history_figure` is split into `view_consistency_figure` and `stability_figure`, which reuse Spec 06's `weights_history_figure`, `turnover_figure` and `concentration_figure`. Also added: `confidence_sweep_figure`, `prior_comparison_figure`, `mv_frontier_figure`. `bl_history.csv` uses the Spec 06 `AllocationHistory.frame()` schema (weights, risk contributions, turnover). The per-date χ² is shown in the figure, not written to the CSV. | Reuse over duplication; one long schema for all histories. |
+| R9 | §5.7 χ² | Compute `χ²_views` on **annualized** quantities: `χ²_ann = 252 · χ²_daily`. The p-value then comes from `χ²_K(χ²_ann)`. | The statistic is homogeneous of degree 1 in the return horizon (`(Q−PΠ)²` scales h², `A` scales h), so the daily value is 252× too small, unlike the posterior, which is horizon-invariant. The literature applies the test to annual inputs. Effect at `as_of`: χ² goes from 0.0008 to 0.20 (p stays ≈ 0.995). Historical minimum: p ≈ 0.55. The conclusion is unchanged. |
+| R10 | §12 report note | `HistoricalMeanSpec` (756 sessions on all 14 assets) first produces weights on 2010-10-29. Equilibrium and BL histories start 2006-01-31. The stability table states each model's first date. | Honest comparison; the turnover gap is large enough that the sample difference does not change the conclusion. |

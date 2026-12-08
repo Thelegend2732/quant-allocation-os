@@ -25,10 +25,12 @@ from quant_os.optimizers.base import (
     CVaRSpec,
     EqualWeightSpec,
     ExAnteRisk,
+    ExpectedReturnReport,
     GMVSpec,
     HERCSpec,
     HRPSpec,
     InverseVolSpec,
+    MeanVarianceSpec,
     NCOSpec,
     OptimizationInputs,
     OptimizerSpec,
@@ -50,6 +52,11 @@ from quant_os.optimizers.constraints import (
 )
 from quant_os.optimizers.cvar import cvar_weights
 from quant_os.optimizers.herc import herc_weights
+from quant_os.optimizers.mean_variance import (
+    max_sharpe_weights,
+    min_variance_target,
+    utility_weights,
+)
 from quant_os.optimizers.hrp import HRPResult, _check_clustering_corr, hrp_weights
 from quant_os.optimizers.nco import nco_weights
 from quant_os.optimizers.risk_budgeting import (
@@ -182,6 +189,12 @@ def allocate(inputs: OptimizationInputs, spec: OptimizerSpec,
         solver = rep
         return w
 
+    if spec.needs_returns and inputs.returns is None:
+        raise ValueError(f"{spec.label()} requires inputs.returns (a return model, Spec 07)")
+    if n == 1 and isinstance(spec, MeanVarianceSpec) and spec.objective == "max_sharpe":
+        if float(_rm_sub(inputs, eligible, "prior")[0][0]) <= 0.0:  # Spec 07 E14 / E7
+            raise OptimizationError("no feasible portfolio has positive expected excess return; "
+                                    "max-Sharpe undefined (Spec 07 E7)")
     if n == 1:
         w = np.ones(1)
     elif isinstance(spec, EqualWeightSpec):
@@ -222,6 +235,9 @@ def allocate(inputs: OptimizationInputs, spec: OptimizerSpec,
         b = budgets_vector(spec.budgets, eligible)
         w, solver, how = _risk_budgeting(spec, b, s, r, rc)
         extras["rb_solver"] = how
+    elif isinstance(spec, MeanVarianceSpec):
+        w, solver, mv_extras = _mean_variance(inputs, spec, eligible, rc)
+        extras.update(mv_extras)
     elif isinstance(spec, CVaRSpec):
         assert r is not None
         sol = cvar_weights(r, rc, alpha=spec.alpha, mu=mu, min_return=spec.min_return,
@@ -242,6 +258,71 @@ def allocate(inputs: OptimizationInputs, spec: OptimizerSpec,
             ces = component_es(r, w, spec.alpha)
             extras["rb_deviation"] = float(np.max(np.abs(ces / ces.sum() - b)))
     return _result(inputs, spec, rc, eligible, excluded, s, w, rcv, proj, solver, extras)
+
+
+def _rm_sub(inputs: OptimizationInputs, eligible: tuple[str, ...], source: str
+            ) -> tuple[FloatArray, FloatArray]:
+    """``(μ^ex, Σ_mv)`` of the return model on ``eligible`` (canonical order)."""
+    rm = inputs.returns
+    assert rm is not None
+    pos = {a: i for i, a in enumerate(rm.assets)}
+    idx = np.array([pos[a] for a in eligible], dtype=np.intp)
+    cov = rm.cov_for(source)  # type: ignore[arg-type]
+    return np.asarray(rm.mu_excess)[idx], np.asarray(cov)[np.ix_(idx, idx)]
+
+
+def _mean_variance(inputs: OptimizationInputs, spec: MeanVarianceSpec, eligible: tuple[str, ...],
+                   rc: ResolvedConstraints) -> tuple[FloatArray, SolverReport, dict[str, Any]]:
+    """Spec 07 §8 dispatch; ``μ`` excess, ``Σ_mv`` per ``cov_source``."""
+    rm = inputs.returns
+    assert rm is not None
+    mu, s_mv = _rm_sub(inputs, eligible, spec.cov_source)
+    lam = np.linalg.eigvalsh(s_mv / float(np.mean(np.diag(s_mv))))
+    if lam.min() <= 1e-12 * lam.max():  # E10: singular Σ ⇒ minimizer may be non-unique
+        warnings.warn("mean-variance on a singular covariance: the minimizer may be non-unique "
+                      "(Spec 07 §8.5)", NumericalWarning, stacklevel=3)
+    ex: dict[str, Any] = {"return_model": rm.label, "cov_source": spec.cov_source}
+    if rm.bl is not None:  # view diagnostics travel with the decision (report, Spec 07 §12)
+        ex.update(bl_chi2=rm.bl.chi2, bl_chi2_pvalue=rm.bl.chi2_pvalue,
+                  bl_views=tuple(v.name for v in rm.bl.views), bl_dropped=dict(rm.bl.dropped))
+    if spec.objective == "utility":
+        gamma = spec.risk_aversion if spec.risk_aversion is not None else rm.delta
+        if gamma is None:
+            raise ValueError("risk_aversion is required when the return model has no δ "
+                             "(historical)")
+        w, rep = utility_weights(mu, s_mv, rc, gamma, turnover_penalty=spec.turnover_penalty)
+        ex["gamma"] = float(gamma)
+        return w, rep, ex
+    if spec.objective == "min_variance":
+        assert spec.target_return is not None
+        mu_b = mu if spec.target_basis == "excess" else mu + rm.rf_daily
+        sol = min_variance_target(mu_b, s_mv, rc, spec.target_return / TRADING_DAYS,
+                                  turnover_penalty=spec.turnover_penalty)
+        ex["target_binding"] = sol.binding
+        return sol.weights, sol.report, ex
+    sh = max_sharpe_weights(mu, s_mv, rc)
+    ex["charnes_cooper_k"] = sh.k
+    return sh.weights, sh.report, ex
+
+
+def _expected(inputs: OptimizationInputs, spec: Any, eligible: tuple[str, ...],
+              w: FloatArray) -> ExpectedReturnReport | None:
+    """Spec 06 Rev 2 R2: ex-ante return of ``w`` under the input return model."""
+    rm = inputs.returns
+    if rm is None:
+        return None
+    source = spec.cov_source if isinstance(spec, MeanVarianceSpec) else "prior"
+    mu, s_mv = _rm_sub(inputs, eligible, source)
+    full = np.full(len(inputs.universe), np.nan)
+    pos = {a: i for i, a in enumerate(inputs.universe)}
+    full[[pos[a] for a in eligible]] = mu * TRADING_DAYS
+    exr = float(mu @ w) * TRADING_DAYS
+    var = float(w @ s_mv @ w)
+    vol = float(np.sqrt(max(var, 0.0) * TRADING_DAYS))
+    return ExpectedReturnReport(
+        return_model=rm.label, mu_excess_ann=full, portfolio_excess_ann=exr,
+        portfolio_total_ann=exr + rm.rf_daily * TRADING_DAYS, vol_ann=vol,
+        sharpe_ex_ante=exr / vol if vol > 0 else None)
 
 
 def _risk_budgeting(spec: RiskBudgetSpec, b: FloatArray, s: FloatArray, r: FloatArray | None,
@@ -285,8 +366,9 @@ def _result(inputs: OptimizationInputs, spec: Any, rc: ResolvedConstraints,
                 "clustering_corr": inputs.clustering_corr is not None,
                 "scenarios": None if inputs.scenarios is None else inputs.scenarios.kind,
                 "n_scenarios": None if inputs.scenarios is None else inputs.scenarios.values.shape[0],
-                "preset": rc.name, "spec": spec.model_dump()},
-        extras=extras,
+                "preset": rc.name, "spec": spec.model_dump(),
+                "return_model": None if inputs.returns is None else inputs.returns.label},
+        extras=extras, expected=_expected(inputs, spec, eligible, w),
     )
 
 

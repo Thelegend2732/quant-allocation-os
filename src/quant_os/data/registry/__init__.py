@@ -48,6 +48,15 @@ ASSET_GROUPS: Final[dict[str, str]] = {
     "commodity_gold": "real_assets",
     "commodity_broad": "real_assets",
 }
+# Spec 07 §5.2 (Q1): reference equilibrium weights, a rounded global multi-asset market
+# portfolio proxy (Doeswijk, Lam & Swinkels 2014). A policy constant, not data: no look-ahead.
+# Chosen inside the ``policy`` preset (box 25%, SHY 10%, group caps).
+REFERENCE_WEIGHTS: Final[dict[str, float]] = {
+    "SPY": 0.25, "IWM": 0.05, "EFA": 0.14, "EEM": 0.06,
+    "SHY": 0.05, "IEF": 0.10, "TLT": 0.06, "TIP": 0.04,
+    "LQD": 0.12, "HYG": 0.03, "EMB": 0.03,
+    "VNQ": 0.03, "GLD": 0.02, "DBC": 0.02,
+}
 MACRO_CATEGORIES: Final[frozenset[str]] = frozenset(
     {"rates", "credit", "volatility", "financial_conditions", "inflation", "labor", "activity"}
 )

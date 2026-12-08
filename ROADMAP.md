@@ -21,17 +21,19 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Ledoit-Wolf / OAS shrinkage (Spec 04)
 - [x] Random Matrix Theory denoising (Marchenko-Pastur) and detoning (Spec 04)
 - [x] Copula-based dependence (Gaussian, Student-t) for tail co-movement (Spec 05)
-- [x] Validation against `skfolio` / `scikit-learn` (Spec 04; Riskfolio-Lib deferred to Phase 3)
+- [x] Validation against `skfolio` / `scikit-learn` (Spec 04; Riskfolio-Lib not adopted, Spec 07 Q11)
 
-## Phase 3 — Optimizers (Spec 06 delivered 2026-12-08; Spec 07 for Black-Litterman and mean-variance pending)
+## Phase 3 — Optimizers ✅ (closed 2026-12-08, Specs 06 + 07)
 - [x] Nested Clustered Optimization (NCO) — Spec 06
-- [ ] Black-Litterman with view confidence — Spec 07
+- [x] Black-Litterman with view confidence (He-Litterman / Idzorek / manual Ω, PIT signal views, χ² consistency) — Spec 07
+- [x] Mean-variance: utility, target-return min-variance, max-Sharpe (Charnes-Cooper) on Π / μ_BL / historical μ — Spec 07
 - [x] Mean-CVaR (LP via `cvxpy`) — Spec 06
 - [x] Risk Parity / Equal Risk Contribution — Spec 06
 - [x] Risk budgeting by Expected Shortfall (Euler ES contributions) — Spec 06
 - [x] Hierarchical Equal Risk Contribution (HERC) — Spec 06
 - [x] Common constraint layer (long-only, box, turnover, group limits) — Spec 06
 - [x] Optimizer comparison report (weights, variance vs ES contributions, turnover) — Spec 06
+- [x] Black-Litterman / mean-variance report (prior vs posterior, view impact, frontiers, Michaud stability) — Spec 07
 
 ## Phase 4 — HMM Regimes & Stress
 - [ ] Gaussian HMM on macro + market features (`hmmlearn`), filtered (not smoothed) probabilities only
