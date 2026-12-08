@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §14) · Rev 1 (§15) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-07** (decisions in §14) · Rev 1 (§15) and Rev 2 (§16) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.data` (FRED client, ingestion, loaders), `quant_os.core` (pure point-in-time transforms), `quant_os.viz` (DQ figures), `scripts/` (DQ report) |
 | Depends on | Spec 00 (global conventions), Spec 01 (data lake layers, schema, ingestion mechanics) |
 | Supersedes | **Spec 01 §7** (FRED macro). Extends Spec 01 §4 (schema), §6 (checks), §8 (API), §10 (tests). On approval, Spec 01 gets a Rev 3 row pointing here. |
@@ -341,3 +341,14 @@ Raised while implementing Phase 1. The code follows R1–R5; R1 only narrows the
 | R3 | §5.2, Spec 01 §4.5 | One `ingestion_log` row per run: `raw_path` = `data/raw/fred/`, `sha256` null; per-series status, raw path, SHA-256, row counts and `windowed` flag live in `params_json`. | One run spans several raw snapshots. |
 | R4 | §6.1 | `MacroPanel.is_lag_assumed` is observation-level: true if the cell's reference period has a backfilled row. If the latest observation was later deleted (`"."`), the cell is NaN; it does not fall back to an older period. Daily `"."` values (bond-market holidays) never become the latest observation, so the prior session's value carries. | Makes §6.1's cell definition explicit for deletions and holidays. |
 | R5 | §12 | Adds `scripts/ingest.py` (`prices` / `fred` sub-commands, registry-driven). | Entry point for the real runs. |
+
+## 16. Revision 2 — first live FRED run (APPROVED 2026-12-08)
+
+Evidence: runs `01a25544-cd38-…` (partial: DGS10, T10Y2Y failed) and `01a25548-6679-…` (success), 2026-12-08. Units and frequencies of all 10 series matched the registry.
+
+| # | Section | Change | Reason |
+|---|---|---|---|
+| R6 | §3.3 | An observation is backfilled only if **`period_end(ref_date) < archive_start(series)`** (archive start = earliest real `realtime_start` of the series) **and** `lag_obs > max_plausible_lag_days`. After the archive starts, ALFRED's `realtime_start` is authoritative even when late; such observations get an `info` issue `late_release` instead of a synthetic row. | The current rule cannot tell archive artefacts from genuinely late releases. Live data: UNRATE Sep-2025 was first published 2025-11-20 (51 days, US government shutdown) and INDPRO Sep/Oct-2025 53–64 days late; the rule gave them synthetic rows at 14 / 21 days, i.e. **visible ~5–6 weeks before they existed** (look-ahead). Same effect on 113 BAA10Y days (2016-10..2017-03, lag up to 166 d), 32 VIXCLS days (lag up to 1,168 d), 40 days of DGS2/DGS10/DTB3 in 2005-06..2006-02 (lag 8–11 d) and 1 NFCI week. With R6 these become visible later (conservative), never earlier. |
+| R7 | §5.1 | Windowed download uses windows of **1,000** vintage dates (`max_vintages_per_request`). | FRED's cap is 2,000, but it reported 2,001 vintage dates for a window holding exactly 2,000 (one boundary date counted on top). Already fixed in code with a regression test, since it is an implementation parameter, not a rule. |
+
+Notes for the Phase 4 spec (no rule change): INDPRO is rebased across vintages (first-release vs latest level differs by up to 80 index points), so `mode="realtime"` levels are not comparable across base-year changes; transforms must stay vintage-consistent (§3.4). Share of backfilled observations inside the 2005+ backtest window: BAA10Y 41%, T10Y2Y 40%, NFCI 29%, VIXCLS 26%, DGS2/DGS10/DTB3 2.7%, CPI/INDPRO/UNRATE < 1%.

@@ -220,7 +220,7 @@ def test_spread_crosscheck_flags_inconsistent_t10y2y(fake_fred, fred_provider, s
 def test_windowed_download_equals_single_request(loaded_fake, settings, tmp_path, sleeps) -> None:
     loaded_fake.rows["CPIAUCSL"] = monthly_revised_rows(dt.date(2015, 1, 1), 50)
     small = FredProvider(FRED_KEY, min_interval=0.0, sleep=sleeps.append, page_limit=7, vintage_page_limit=5,
-                         max_vintages_per_request=4)
+                         max_vintages_per_request=3)
     report_single = ingest_fred(["CPIAUCSL"], provider=small, settings=settings)
     assert report_single.params["series"]["CPIAUCSL"]["windowed"] is False
 
@@ -231,6 +231,19 @@ def test_windowed_download_equals_single_request(loaded_fake, settings, tmp_path
     assert report_win.rows_raw > report_single.rows_raw  # clipped pieces were re-joined
     cols = ["series_id", "ref_date", "value", "realtime_start", "realtime_end", "is_lag_assumed"]
     assert table(other).select(cols).equals(table(settings).select(cols))
+
+
+def test_window_of_exactly_the_cap_is_rejected_like_live_fred(loaded_fake, settings, sleeps) -> None:
+    """Regression (live run 2026-12-08): a window holding exactly `cap` vintages is refused."""
+    loaded_fake.rows["CPIAUCSL"] = monthly_revised_rows(dt.date(2015, 1, 1), 50)
+    loaded_fake.max_vintages = 4
+    at_cap = FredProvider(FRED_KEY, min_interval=0.0, sleep=sleeps.append, max_vintages_per_request=4)
+    with pytest.raises(IngestionError, match="vintage dates"):
+        ingest_fred(["CPIAUCSL"], provider=at_cap, settings=settings)
+
+
+def test_default_window_leaves_margin_below_fred_cap() -> None:
+    assert FredProvider("k").max_vintages_per_request <= 2000 // 2
 
 
 def test_realtime_windows_cover_the_axis(fred_provider) -> None:
@@ -278,3 +291,33 @@ def test_missing_key_and_unknown_series(settings) -> None:
 def test_bhaml_is_not_in_the_registry(settings) -> None:
     with pytest.raises(ValueError, match="registry"):
         ingest_fred(["BAMLH0A0HYM2"], settings=settings)
+
+
+def test_late_release_after_archive_start_keeps_its_real_date(fake_fred, fred_provider, settings) -> None:
+    """Spec 03 Rev 2 R6 regression (live UNRATE Sep-2025, published 2025-11-20 after a
+    government shutdown): a late release is logged, never backfilled, never advanced."""
+    from quant_os.data import load_macro
+
+    rows = [
+        {"date": f"2025-{m:02d}-01", "value": f"{4.0 + m / 10:.1f}",
+         "realtime_start": f"2025-{m + 1:02d}-05", "realtime_end": OPEN}
+        for m in range(1, 9)
+    ]
+    rows.append({"date": "2025-09-01", "value": "4.4", "realtime_start": "2025-11-20", "realtime_end": OPEN})
+    fake_fred.rows["UNRATE"] = rows
+    report = ingest_fred(["UNRATE"], provider=fred_provider, settings=settings)
+    assert report.params["series"]["UNRATE"]["late_releases"] == 1
+    assert report.params["series"]["UNRATE"]["backfilled"] == 0
+    assert table(settings)["is_lag_assumed"].sum() == 0
+    late = issues(settings, "late_release")
+    assert late["date"].to_list() == [dt.date(2025, 9, 1)] and late["severity"][0] == "info"
+
+    panel = load_macro(["UNRATE"], dt.date(2025, 10, 1), dt.date(2025, 11, 28), as_of=dt.date(2025, 12, 1),
+                       mode="realtime", settings=settings)
+    import numpy as np
+
+    sep = panel.ref_dates[:, 0] == np.datetime64("2025-09-01")
+    assert panel.dates[sep].min() == np.datetime64("2025-11-21")  # first session after 2025-11-20
+    before = panel.dates < np.datetime64("2025-11-21")
+    assert (panel.ref_dates[before, 0] == np.datetime64("2025-08-01")).all()
+    assert not panel.is_lag_assumed.any()

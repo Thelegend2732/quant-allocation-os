@@ -16,13 +16,14 @@ import duckdb
 import polars as pl
 
 from quant_os.core.errors import ConfigurationError, DataQualityError, IngestionError, ProviderError
-from quant_os.core.macro_pit import backfill_rows
+from quant_os.core.macro_pit import backfill_rows, classify_first_vintages
 from quant_os.data import store
 from quant_os.data.calendar import CALENDAR_START, nyse_sessions
 from quant_os.data.fred import FredProvider, MacroProvider
 from quant_os.data.ingest import _utcnow, uuid7
 from quant_os.data.macro_quality import (
     backfill_issue,
+    late_release_issues,
     parse_vintages,
     spread_crosscheck,
     validate_vintages,
@@ -117,7 +118,9 @@ def _ingest_series(
         written, closed, rewritten, missing = store.upsert_macro_vintages(
             con, sid, rows, run_id=run_id, ingested_at=started_at
         )
-        synthetic = backfill_rows(store.real_macro_rows(con, sid), registry)
+        real = store.real_macro_rows(con, sid)
+        first = classify_first_vintages(real, registry)
+        synthetic = backfill_rows(real, registry)
         store.replace_synthetic_rows(con, sid, synthetic, run_id=run_id, ingested_at=started_at)
         con.commit()
     except Exception:
@@ -125,6 +128,7 @@ def _ingest_series(
         raise
     summary["rows_loaded"] = written
     summary["backfilled"] = synthetic.height
+    summary["late_releases"] = int((first["status"] == "late_release").sum())
     issues = pl.concat(
         [
             issues,
@@ -139,6 +143,7 @@ def _ingest_series(
                 missing, "vintage_missing_upstream", "warn", pl.format("vintage {} kept", "realtime_start")
             ),
             backfill_issue(sid, synthetic),
+            late_release_issues(first),
         ]
     )
     return summary, issues

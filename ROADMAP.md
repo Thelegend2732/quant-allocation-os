@@ -11,11 +11,11 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Plotly chart: weights + dendrogram
 - [x] Dirty-data and property tests for every function above
 
-## Phase 1 — Data Lake with FRED
-- [ ] Macro ingestion from FRED (rates, inflation, spreads, activity), API key via `.env`
-- [ ] Point-in-time alignment on release dates (ALFRED vintages where available)
-- [ ] Unified trading calendar, NaN policy, data-quality report
-- [ ] Larger multi-asset ETF universe
+## Phase 1 — Data Lake with FRED ✅ (closed 2026-12-08, Spec 03 + Rev 1–2)
+- [x] Macro ingestion from FRED (rates, inflation, spreads, activity), API key via `.env`
+- [x] Point-in-time alignment on release dates (ALFRED vintages where available)
+- [x] Unified trading calendar, NaN policy, data-quality report
+- [x] Larger multi-asset ETF universe (14 ETFs)
 
 ## Phase 2 — Robust risk: Denoising & Copulas
 - [ ] Ledoit-Wolf / OAS shrinkage

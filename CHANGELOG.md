@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Format based on [Keep a
 ## [Unreleased]
 
 ### Added
+- **Phase 1 closed (2026-12-08).** First live loads: 14 ETFs from Tiingo (run `01a25544-6d01…`, 48,093 vendor rows, 0 unfilled gaps, `adjClose` match 100%) and all 10 FRED series with full ALFRED vintage history (final run `01a25551-8cf1…`, 848,994 raw rows, status `success`, 0 unit/frequency mismatches). Data-quality report in `reports/data_quality.html`.
+- Spec 03 Rev 2: `late_release` info issue for observations first published after the series' archive start with a lag above `max_plausible_lag_days` (live: 2025 government-shutdown UNRATE/INDPRO releases, 113 BAA10Y, 40 DGS2/DGS10/DTB3, 32 VIXCLS days, 1 NFCI week); `classify_first_vintages` in `quant_os.core.macro_pit`.
+
+### Fixed
+- Look-ahead in the backfill rule (Spec 03 Rev 2 R6): synthetic rows are created only for observations whose period ends before the series' ALFRED archive start. Late releases keep their real publication date; previously UNRATE Sep-2025 (published 2025-11-20) was visible ~6 weeks early.
+- FRED windowed download uses windows of 1,000 vintage dates (Rev 2 R7): FRED counts one boundary date on top, so a 2,000-vintage window was rejected as 2,001 (live run on DGS10 and T10Y2Y).
 - Phase 1 macro data lake (Spec 03), not yet run against the live API: `FredProvider` (ALFRED `output_type=1`, pagination, windowed fallback when FRED caps vintage dates, API key scrubbed from manifests and errors), `ingest_fred` with per-series transactions, 9 pre-load checks, revision / closed-vintage / missing-upstream logging and backfilled rows with `is_lag_assumed`.
 - Point-in-time loaders `load_macro` (mandatory `as_of` and `mode`: `realtime` / `vintage`), `load_macro_vintage`, `load_risk_free` (DTB3 → daily rate); `MacroPanel`, `RiskFreeSeries`.
 - `quant_os.core.macro_pit` (visibility rule, period ends, interval coalescing, backfill rule, session-aligned as-of panel) and `annual_to_daily_rate`.
@@ -14,7 +20,7 @@ All notable changes to this project are documented here. Format based on [Keep a
 - `specs/03_macro_data_lake.md` approved (Phase 1; Rev 1 approved 2026-12-08: look-ahead guard scoped to non-backfilled observations): ALFRED point-in-time model (`realtime_start ≤ t−1 day ≤ realtime_end`), pre-vintage backfill rule with `is_lag_assumed`, macro series registry, `load_macro` (realtime / vintage modes), `load_macro_vintage`, `load_risk_free`, data-quality report and a 14-ETF universe. Spec 01 Rev 3 points to it; `BAMLH0A0HYM2` replaced by `BAA10Y` (FRED now serves only 3 years of ICE data).
 - `.env.example`: `FRED_API_KEY` placeholder.
 
-### Fixed
+### Fixed (Phase 0)
 - `adjClose` cross-check now compares against our economic total return (Spec 01 R7): Tiingo reinvests dividends at the ex-date close, so the CRSP-style formula of R1 rejected every ex-dividend day.
 - Split-ratio check uses a relative `1e-5` tolerance (Spec 01 R8) so vendor-rounded ratios like `3.000003` are recognised as clean.
 

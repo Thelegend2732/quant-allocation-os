@@ -195,3 +195,17 @@ def spread_crosscheck(latest: pl.DataFrame) -> pl.DataFrame:
         "warn",
         pl.format("T10Y2Y - (DGS10 - DGS2) = {}", "_d"),
     )
+
+
+def late_release_issues(first: pl.DataFrame) -> pl.DataFrame:
+    """One ``info`` issue per genuinely late release (Spec 03 Rev 2 R6).
+
+    ``first``: output of :func:`quant_os.core.macro_pit.classify_first_vintages`.
+    """
+    late = first.filter(pl.col("status") == "late_release")
+    return _issues(
+        late,
+        "late_release",
+        "info",
+        pl.format("first published {} ({} days after period end); ALFRED date kept", "first_rt", "lag_days"),
+    )

@@ -78,7 +78,10 @@ class FredProvider:
         ``limit`` for ``series/vintagedates`` (FRED maximum: 10,000).
     max_vintages_per_request : int
         Window size, in vintage dates, used only if FRED rejects the single
-        full-history request for having too many vintage dates.
+        full-history request for having too many vintage dates. FRED's cap is
+        2,000, but on the first live run (2026-12-08) it counted 2,001 dates in a
+        window holding exactly 2,000 vintages (one boundary date is counted on top),
+        so the default keeps a wide margin.
     """
 
     source = "fred"
@@ -96,7 +99,7 @@ class FredProvider:
         client: httpx.Client | None = None,
         page_limit: int = 100_000,
         vintage_page_limit: int = 10_000,
-        max_vintages_per_request: int = 2_000,
+        max_vintages_per_request: int = 1_000,
     ) -> None:
         if not api_key:
             raise ConfigurationError("FRED API key is empty; set FRED_API_KEY in .env")

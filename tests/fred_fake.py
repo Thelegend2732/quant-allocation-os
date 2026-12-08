@@ -64,7 +64,9 @@ class FakeFred:
                 200, json={"count": len(dates), "offset": offset, "limit": limit, "vintage_dates": dates[offset : offset + limit]}
             )
         if path == "series/observations":
-            if self.max_vintages is not None and len(self._vintages(sid, lo, hi)) > self.max_vintages:
+            # FRED counts one boundary date on top of the vintages inside the window
+            # (observed live 2026-12-08: 2,001 reported for a 2,000-vintage window).
+            if self.max_vintages is not None and len(self._vintages(sid, lo, hi)) + 1 > self.max_vintages:
                 return self._bad(f"The number of vintage dates exceeds the maximum of {self.max_vintages}.")
             start = p.get("observation_start", "0000-01-01")
             hits = [

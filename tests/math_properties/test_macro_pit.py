@@ -287,3 +287,52 @@ def test_daily_rate_nan_and_domain() -> None:
     assert np.isnan(out[0]) and out[1] == 0.0
     with pytest.raises(ValueError):
         annual_to_daily_rate([-1.0])
+
+
+# ------------------------------------------------- Rev 2 R6: archive boundary
+@hsettings(max_examples=80, deadline=None)
+@given(
+    archive_month=st.integers(0, 5),
+    late_month=st.integers(6, 11),
+    late_lag=st.integers(46, 400),
+)
+def test_late_release_after_archive_start_is_never_advanced(archive_month: int, late_month: int, late_lag: int) -> None:
+    """A release later than max_plausible_lag but after the archive start keeps its real
+    date: no synthetic row, and the panel never shows it before that date."""
+    from quant_os.core.macro_pit import classify_first_vintages
+
+    months = [D(2019, m + 1, 1) for m in range(12)]
+    pes = [pl.DataFrame({"r": [m], "f": ["M"]}).select(period_end(pl.col("r"), pl.col("f"))).item() for m in months]
+    rows = []
+    for k, (ref, pe) in enumerate(zip(months, pes, strict=True)):  # 12-row fixture
+        if k < archive_month:
+            continue  # not archived yet: archive starts with month `archive_month`
+        lag = late_lag if k == late_month else 15
+        rows.append((ref, 100.0 + k, pe + dt.timedelta(days=lag), OPEN))
+    real = vint(rows).drop("is_lag_assumed")
+    registry = reg("M", 14, 45)
+    first = classify_first_vintages(real, registry)
+    assert first.filter(pl.col("ref_date") == months[late_month])["status"].item() == "late_release"
+    assert backfill_rows(real, registry).height == 0
+
+    release = pes[late_month] + dt.timedelta(days=late_lag)
+    out = panel(vint(rows), D(2019, 2, 1), D(2020, 12, 31), D(2021, 1, 4), "realtime")
+    shown = out.filter(pl.col("ref_date") == months[late_month])
+    if shown.height:
+        assert shown["date"].min() > release  # first usable strictly after publication
+
+
+def test_pre_archive_observations_are_still_backfilled() -> None:
+    from quant_os.core.macro_pit import classify_first_vintages
+
+    real = vint(
+        [
+            (D(2000, 1, 1), 1.0, D(2012, 1, 1), OPEN),  # older than the archive -> backfilled
+            (D(2011, 12, 1), 2.0, D(2012, 1, 1), OPEN),  # archive start, timely (lag 1)
+            (D(2012, 3, 1), 3.0, D(2012, 7, 1), OPEN),  # after archive start, 92 days late
+        ]
+    ).drop("is_lag_assumed")
+    first = classify_first_vintages(real, reg("M", 14, 45))
+    assert first["status"].to_list() == ["backfilled", "timely", "late_release"]
+    syn = backfill_rows(real, reg("M", 14, 45))
+    assert syn["ref_date"].to_list() == [D(2000, 1, 1)]

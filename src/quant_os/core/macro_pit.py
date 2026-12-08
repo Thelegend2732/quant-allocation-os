@@ -103,22 +103,87 @@ def coalesce_intervals(rows: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def backfill_rows(real: pl.DataFrame, registry: pl.DataFrame) -> pl.DataFrame:
-    """Synthetic rows for observations older than the ALFRED archive (Spec 03 §3.3).
+FIRST_VINTAGE_SCHEMA: dict[str, pl.DataType] = {
+    "series_id": pl.String(),
+    "ref_date": pl.Date(),
+    "value": pl.Float64(),
+    "first_rt": pl.Date(),
+    "period_end": pl.Date(),
+    "lag_days": pl.Int64(),
+    "archive_start": pl.Date(),
+    "assumed_lag_days": pl.Int64(),
+    "status": pl.String(),
+}
 
-    For each observation, ``first_rt = min(realtime_start)`` and
-    ``lag_obs = first_rt − period_end(ref_date)`` (days). If
-    ``lag_obs > max_plausible_lag_days`` one row is added::
+
+def classify_first_vintages(real: pl.DataFrame, registry: pl.DataFrame) -> pl.DataFrame:
+    """Classify each observation by the timing of its first archived vintage (Spec 03 §3.3, Rev 2 R6).
+
+    Per observation: ``first_rt = min(realtime_start)``, ``lag_days = first_rt −
+    period_end(ref_date)``; per series: ``archive_start = min(realtime_start)`` over
+    all its real rows. ``status`` is
+
+    - ``"backfilled"``: ``period_end < archive_start`` and ``lag_days >
+      max_plausible_lag_days`` — older than the archive, its ALFRED date is an
+      artefact;
+    - ``"late_release"``: ``period_end ≥ archive_start`` and ``lag_days >
+      max_plausible_lag_days`` — genuinely published late; ALFRED's date is kept;
+    - ``"timely"``: otherwise.
+
+    Returns
+    -------
+    DataFrame with ``FIRST_VINTAGE_SCHEMA`` (``value`` = earliest archived value).
+    """
+    if real.height == 0:
+        return pl.DataFrame(schema=FIRST_VINTAGE_SCHEMA)
+    late = pl.col("lag_days") > pl.col("max_plausible_lag_days")
+    return (
+        real.sort("realtime_start")
+        .with_columns(pl.col("realtime_start").min().over("series_id").alias("archive_start"))
+        .group_by("series_id", "ref_date")
+        .agg(
+            pl.col("realtime_start").first().alias("first_rt"),
+            pl.col("value").first(),
+            pl.col("archive_start").first(),
+        )
+        .join(
+            registry.select("series_id", "frequency", "assumed_lag_days", "max_plausible_lag_days"),
+            on="series_id",
+            how="inner",
+        )
+        .with_columns(period_end(pl.col("ref_date"), pl.col("frequency")).alias("period_end"))
+        .with_columns((pl.col("first_rt") - pl.col("period_end")).dt.total_days().alias("lag_days"))
+        .with_columns(
+            pl.when(late & (pl.col("period_end") < pl.col("archive_start")))
+            .then(pl.lit("backfilled"))
+            .when(late)
+            .then(pl.lit("late_release"))
+            .otherwise(pl.lit("timely"))
+            .alias("status")
+        )
+        .select(list(FIRST_VINTAGE_SCHEMA))
+        .sort("series_id", "ref_date")
+        .cast(FIRST_VINTAGE_SCHEMA)  # type: ignore[arg-type]
+    )
+
+
+def backfill_rows(real: pl.DataFrame, registry: pl.DataFrame) -> pl.DataFrame:
+    """Synthetic rows for observations older than the ALFRED archive (Spec 03 §3.3, Rev 2 R6).
+
+    Only observations classified ``"backfilled"`` by :func:`classify_first_vintages`
+    (``period_end < archive_start`` and ``lag_days > max_plausible_lag_days``) get
+    one row::
 
         realtime_start = period_end + assumed_lag_days
         realtime_end   = first_rt − 1 day
         value          = value of the earliest real vintage
         is_lag_assumed = true
 
-    Observations whose earliest vintage is null get no synthetic row (nothing was
-    known). Because ``assumed_lag_days ≤ max_plausible_lag_days`` (registry
-    validator), the synthetic interval is non-empty and ends right before the
-    first real one: intervals never overlap.
+    Late releases after the archive start never get one: their real (late)
+    publication date stands, so they can never be made visible early. Observations
+    whose earliest vintage is null get no synthetic row (nothing was known).
+    Because ``assumed_lag_days ≤ max_plausible_lag_days`` (registry validator), the
+    synthetic interval is non-empty and ends right before the first real one.
 
     Parameters
     ----------
@@ -131,26 +196,13 @@ def backfill_rows(real: pl.DataFrame, registry: pl.DataFrame) -> pl.DataFrame:
     -------
     DataFrame with ``VINTAGE_SCHEMA``.
     """
-    if real.height == 0:
-        return pl.DataFrame(schema=VINTAGE_SCHEMA)
-    first = (
-        real.sort("realtime_start")
-        .group_by("series_id", "ref_date")
-        .agg(pl.col("realtime_start").first().alias("first_rt"), pl.col("value").first())
-        .join(
-            registry.select("series_id", "frequency", "assumed_lag_days", "max_plausible_lag_days"),
-            on="series_id",
-            how="inner",
-        )
-        .with_columns(period_end(pl.col("ref_date"), pl.col("frequency")).alias("_pe"))
-        .with_columns(((pl.col("first_rt") - pl.col("_pe")).dt.total_days()).alias("_lag"))
-    )
-    synth = first.filter((pl.col("_lag") > pl.col("max_plausible_lag_days")) & pl.col("value").is_not_null())
+    first = classify_first_vintages(real, registry)
+    synth = first.filter((pl.col("status") == "backfilled") & pl.col("value").is_not_null())
     return synth.select(
         "series_id",
         "ref_date",
         "value",
-        (pl.col("_pe") + pl.duration(days=pl.col("assumed_lag_days"))).alias("realtime_start"),
+        (pl.col("period_end") + pl.duration(days=pl.col("assumed_lag_days"))).alias("realtime_start"),
         (pl.col("first_rt") - pl.duration(days=1)).alias("realtime_end"),
         pl.lit(True).alias("is_lag_assumed"),
     ).cast(VINTAGE_SCHEMA)  # type: ignore[arg-type]
