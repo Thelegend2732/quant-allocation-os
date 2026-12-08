@@ -5,6 +5,7 @@ description = "Local institutional engine for asset allocation, robust risk esti
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "cvxpy>=1.9.4",
     "duckdb>=2.0.1",
     "exchange-calendars>=4.13.4",
     "httpx>=0.29.0",
