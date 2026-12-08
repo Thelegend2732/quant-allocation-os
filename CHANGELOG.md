@@ -5,7 +5,13 @@ All notable changes to this project are documented here. Format based on [Keep a
 ## [Unreleased]
 
 ### Added
-- `specs/03_macro_data_lake.md` approved (Phase 1): ALFRED point-in-time model (`realtime_start ≤ t−1 day ≤ realtime_end`), pre-vintage backfill rule with `is_lag_assumed`, macro series registry, `load_macro` (realtime / vintage modes), `load_macro_vintage`, `load_risk_free`, data-quality report and a 14-ETF universe. Spec 01 Rev 3 points to it; `BAMLH0A0HYM2` replaced by `BAA10Y` (FRED now serves only 3 years of ICE data).
+- Phase 1 macro data lake (Spec 03), not yet run against the live API: `FredProvider` (ALFRED `output_type=1`, pagination, windowed fallback when FRED caps vintage dates, API key scrubbed from manifests and errors), `ingest_fred` with per-series transactions, 9 pre-load checks, revision / closed-vintage / missing-upstream logging and backfilled rows with `is_lag_assumed`.
+- Point-in-time loaders `load_macro` (mandatory `as_of` and `mode`: `realtime` / `vintage`), `load_macro_vintage`, `load_risk_free` (DTB3 → daily rate); `MacroPanel`, `RiskFreeSeries`.
+- `quant_os.core.macro_pit` (visibility rule, period ends, interval coalescing, backfill rule, session-aligned as-of panel) and `annual_to_daily_rate`.
+- Data-quality report: `collect_quality_tables`, `quant_os.viz.data_quality`, `scripts/data_quality_report.py`; `scripts/ingest.py` for registry-driven price / FRED runs.
+- Registries: `fred_series.toml` (10 series, `BAA10Y` instead of `BAMLH0A0HYM2`), asset universe expanded to 14 ETFs with validated `asset_class` values (prices for the 9 new ETFs not yet downloaded).
+- 75 new tests (PIT properties with hypothesis, mocked FRED ingestion and dirty data, loaders, look-ahead guards, DQ report, registries).
+- `specs/03_macro_data_lake.md` approved (Phase 1; Rev 1 approved 2026-12-08: look-ahead guard scoped to non-backfilled observations): ALFRED point-in-time model (`realtime_start ≤ t−1 day ≤ realtime_end`), pre-vintage backfill rule with `is_lag_assumed`, macro series registry, `load_macro` (realtime / vintage modes), `load_macro_vintage`, `load_risk_free`, data-quality report and a 14-ETF universe. Spec 01 Rev 3 points to it; `BAMLH0A0HYM2` replaced by `BAA10Y` (FRED now serves only 3 years of ICE data).
 - `.env.example`: `FRED_API_KEY` placeholder.
 
 ### Fixed

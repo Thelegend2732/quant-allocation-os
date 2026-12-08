@@ -14,6 +14,7 @@ import pytest
 from quant_os.core.errors import ConfigurationError, IngestionError, ProviderError
 from quant_os.data import ingest_prices
 from quant_os.data.ingest import INCREMENTAL_OVERLAP_SESSIONS
+from quant_os.data.registry import load_asset_registry
 from quant_os.data.settings import Settings
 from tests.conftest import API_KEY, TICKERS, WINDOW, FakeTiingo, make_payload
 
@@ -60,7 +61,7 @@ def test_full_ingestion_populates_every_table(fake_tiingo, provider, settings, s
     assert report.rows_loaded == 5 * n * 8  # 8 canonical fields, none null
     assert report.issues == {}
 
-    assert q(settings, "SELECT count(*) n FROM assets")["n"][0] == 5
+    assert q(settings, "SELECT count(*) n FROM assets")["n"][0] == load_asset_registry().height  # whole registry
     assert q(settings, "SELECT count(*) n FROM returns_daily")["n"][0] == 5 * n
     log = q(settings, "SELECT * FROM ingestion_log")
     assert log["status"].to_list() == ["success"] and log["run_id"][0] == report.run_id

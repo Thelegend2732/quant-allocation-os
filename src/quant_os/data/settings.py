@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     tiingo_api_key: SecretStr | None = Field(default=None, alias="TIINGO_API_KEY")
+    fred_api_key: SecretStr | None = Field(default=None, alias="FRED_API_KEY")
     data_dir: Path = Field(default=Path("data"), alias="QOS_DATA_DIR")
 
     @property

@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from quant_os.core.constants import MAX_FFILL_DAYS
+from quant_os.core.constants import MAX_FFILL_DAYS, TRADING_DAYS
 
 FloatArray = npt.NDArray[np.float64]
 
@@ -49,6 +49,24 @@ def simple_to_log(simple: npt.ArrayLike) -> FloatArray:
 def log_to_simple(log: npt.ArrayLike) -> FloatArray:
     """Convert log returns to simple returns: ``R = exp(r) - 1``. NaN is propagated."""
     return np.expm1(np.asarray(log, dtype=np.float64))
+
+
+def annual_to_daily_rate(annual: npt.ArrayLike) -> FloatArray:
+    """Daily simple rate from an annual rate in decimals (Spec 00 §3, risk-free).
+
+    ``r_daily = (1 + y)^(1/252) − 1``. NaN is propagated.
+
+    Note: applied to ``DTB3`` as published (discount basis), per Spec 03 Q6.
+
+    Raises
+    ------
+    ValueError
+        If any non-NaN rate is ``<= -1``.
+    """
+    arr = np.asarray(annual, dtype=np.float64)
+    if np.any(arr[~np.isnan(arr)] <= -1.0):
+        raise ValueError("annual rates must be > -1")
+    return np.expm1(np.log1p(arr) / TRADING_DAYS)
 
 
 def total_return_frame(

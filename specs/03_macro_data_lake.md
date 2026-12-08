@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §14) |
+| Status | **APPROVED — 2026-12-07** (decisions in §14) · Rev 1 (§15) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.data` (FRED client, ingestion, loaders), `quant_os.core` (pure point-in-time transforms), `quant_os.viz` (DQ figures), `scripts/` (DQ report) |
 | Depends on | Spec 00 (global conventions), Spec 01 (data lake layers, schema, ingestion mechanics) |
 | Supersedes | **Spec 01 §7** (FRED macro). Extends Spec 01 §4 (schema), §6 (checks), §8 (API), §10 (tests). On approval, Spec 01 gets a Rev 3 row pointing here. |
@@ -329,3 +329,15 @@ Open questions raised in the draft, resolved by the project owner on 2026-12-07:
 | Q8 | Structure: separate Spec 03 superseding Spec 01 §7 (this draft) vs. rewriting Spec 01 in place? | **Separate Spec 03**; Spec 01 Rev 3 points here. |
 
 Any change to these decisions requires a new revision of this spec and re-approval.
+
+## 15. Revision 1 — implementation findings (APPROVED 2026-12-08)
+
+Raised while implementing Phase 1. The code follows R1–R5; R1 only narrows the wording of a test to what §3.3 (approved in Q4) actually guarantees.
+
+| # | Section | Change | Reason |
+|---|---|---|---|
+| R1 | §11 | The look-ahead guard reads: "perturbing any row with `realtime_start ≥ as_of` leaves both modes unchanged at every session `≤ as_of`, **for every observation whose first archived vintage is `< as_of`**. Backfilled observations (`is_lag_assumed`) are the only channel through which later information can reach earlier rows, and every such cell is flagged." A dedicated test proves the flagged-only property. | A synthetic row (§3.3) for an old observation first archived on or after `as_of` is placed before `as_of` and carries the archived value. This is the hindsight accepted in Q4; the original §11 bullet claimed a stronger property that §3.3 cannot satisfy. Strict alternative (not implemented): ignore synthetic rows whose source archive is after `κ(as_of)` — this would remove all pre-archive history from early backtest dates. |
+| R2 | §6 | `ingest_fred(series_ids=None, *, provider=None, settings=None)`: `provider` injects a `MacroProvider` (tests, alternative sources). | Mirrors Spec 01 R3. |
+| R3 | §5.2, Spec 01 §4.5 | One `ingestion_log` row per run: `raw_path` = `data/raw/fred/`, `sha256` null; per-series status, raw path, SHA-256, row counts and `windowed` flag live in `params_json`. | One run spans several raw snapshots. |
+| R4 | §6.1 | `MacroPanel.is_lag_assumed` is observation-level: true if the cell's reference period has a backfilled row. If the latest observation was later deleted (`"."`), the cell is NaN; it does not fall back to an older period. Daily `"."` values (bond-market holidays) never become the latest observation, so the prior session's value carries. | Makes §6.1's cell definition explicit for deletions and holidays. |
+| R5 | §12 | Adds `scripts/ingest.py` (`prices` / `fred` sub-commands, registry-driven). | Entry point for the real runs. |

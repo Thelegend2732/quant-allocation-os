@@ -55,6 +55,32 @@ CREATE TABLE IF NOT EXISTS ingestion_log (
     sha256 VARCHAR,
     error VARCHAR
 );
+CREATE TABLE IF NOT EXISTS macro_series (
+    series_id VARCHAR PRIMARY KEY,
+    name VARCHAR,
+    category VARCHAR,
+    frequency VARCHAR,
+    units_raw VARCHAR,
+    scale DOUBLE,
+    revised BOOLEAN,
+    assumed_lag_days BIGINT,
+    max_plausible_lag_days BIGINT,
+    max_staleness_sessions BIGINT,
+    bound_min DOUBLE,
+    bound_max DOUBLE,
+    history_start DATE
+);
+CREATE TABLE IF NOT EXISTS macro_observations (
+    series_id VARCHAR NOT NULL,
+    ref_date DATE NOT NULL,
+    value DOUBLE,
+    realtime_start DATE NOT NULL,
+    realtime_end DATE NOT NULL,
+    is_lag_assumed BOOLEAN NOT NULL,
+    run_id VARCHAR NOT NULL,
+    ingested_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (series_id, ref_date, realtime_start)
+);
 CREATE TABLE IF NOT EXISTS data_quality_issues (
     run_id VARCHAR,
     entity_id VARCHAR,
@@ -244,3 +270,168 @@ def write_run_log(
         )
         con.unregister("_iss")
 
+
+
+# ---------------------------------------------------------------- macro (Spec 03 §5.3)
+def upsert_macro_series(con: duckdb.DuckDBPyConnection, registry: pl.DataFrame) -> None:
+    """Seed ``macro_series`` from the registry (insert or overwrite every column)."""
+    cols = list(registry.columns)
+    con.register("_ms", registry)
+    sets = ", ".join(f"{c} = excluded.{c}" for c in cols if c != "series_id")
+    run(
+        con,
+        f"INSERT INTO macro_series ({', '.join(cols)}) SELECT {', '.join(cols)} FROM _ms "
+        f"ON CONFLICT (series_id) DO UPDATE SET {sets}",
+    )
+    con.unregister("_ms")
+
+
+def upsert_macro_vintages(
+    con: duckdb.DuckDBPyConnection,
+    series_id: str,
+    rows: pl.DataFrame,
+    *,
+    run_id: str,
+    ingested_at: dt.datetime,
+) -> tuple[int, pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+    """Upsert the real vintage rows of one series (Spec 03 §5.3).
+
+    Synthetic (``is_lag_assumed``) rows are not touched here; see
+    :func:`replace_synthetic_rows`.
+
+    Returns
+    -------
+    (rows_written, closed, rewritten, missing_upstream)
+        ``closed``: same key, ``realtime_end`` changed (expected);
+        ``rewritten``: same key, ``value`` changed (``old``, ``new``);
+        ``missing_upstream``: real rows in the DB absent from ``rows`` (kept).
+    """
+    con.register("_mb", rows)
+    base = """
+        FROM _mb b JOIN macro_observations m USING (series_id, ref_date, realtime_start)
+        WHERE NOT m.is_lag_assumed
+    """
+    closed = query(
+        con,
+        f"SELECT b.series_id, b.ref_date, b.realtime_start, m.realtime_end AS old_end, b.realtime_end AS new_end "
+        f"{base} AND m.realtime_end <> b.realtime_end AND m.value IS NOT DISTINCT FROM b.value "
+        f"ORDER BY b.ref_date, b.realtime_start",
+    )
+    rewritten = query(
+        con,
+        f"SELECT b.series_id, b.ref_date, b.realtime_start, m.value AS old, b.value AS new "
+        f"{base} AND m.value IS DISTINCT FROM b.value ORDER BY b.ref_date, b.realtime_start",
+    )
+    missing = query(
+        con,
+        """
+        SELECT m.series_id, m.ref_date, m.realtime_start, m.value
+        FROM macro_observations m ANTI JOIN _mb b USING (series_id, ref_date, realtime_start)
+        WHERE m.series_id = ? AND NOT m.is_lag_assumed
+        ORDER BY m.ref_date, m.realtime_start
+        """,
+        [series_id],
+    )
+    written = run(
+        con,
+        """
+        INSERT INTO macro_observations
+        SELECT b.series_id, b.ref_date, b.value, b.realtime_start, b.realtime_end, false, ?, ?
+        FROM _mb b LEFT JOIN macro_observations m USING (series_id, ref_date, realtime_start)
+        WHERE m.series_id IS NULL
+           OR m.value IS DISTINCT FROM b.value
+           OR m.realtime_end <> b.realtime_end
+           OR m.is_lag_assumed
+        ON CONFLICT (series_id, ref_date, realtime_start) DO UPDATE SET
+            value = excluded.value, realtime_end = excluded.realtime_end,
+            is_lag_assumed = false, run_id = excluded.run_id, ingested_at = excluded.ingested_at
+        """,
+        [run_id, ingested_at],
+    )
+    con.unregister("_mb")
+    return int(written[0][0]) if written else 0, closed, rewritten, missing
+
+
+def real_macro_rows(con: duckdb.DuckDBPyConnection, series_id: str) -> pl.DataFrame:
+    return query(
+        con,
+        """
+        SELECT series_id, ref_date, value, realtime_start, realtime_end
+        FROM macro_observations WHERE series_id = ? AND NOT is_lag_assumed
+        """,
+        [series_id],
+    )
+
+
+def replace_synthetic_rows(
+    con: duckdb.DuckDBPyConnection,
+    series_id: str,
+    synthetic: pl.DataFrame,
+    *,
+    run_id: str,
+    ingested_at: dt.datetime,
+) -> int:
+    """Make the series' backfilled rows equal to ``synthetic`` (Spec 03 §3.3).
+
+    Rows that are unchanged keep their ``run_id`` / ``ingested_at`` so that a
+    re-run is idempotent; stale ones are deleted and new ones inserted.
+
+    Returns
+    -------
+    Number of synthetic rows inserted.
+    """
+    con.register("_syn", synthetic.select("series_id", "ref_date", "value", "realtime_start", "realtime_end"))
+    run(
+        con,
+        """
+        DELETE FROM macro_observations m
+        WHERE m.series_id = ? AND m.is_lag_assumed AND NOT EXISTS (
+            SELECT 1 FROM _syn s
+            WHERE s.series_id = m.series_id AND s.ref_date = m.ref_date
+              AND s.realtime_start = m.realtime_start AND s.realtime_end = m.realtime_end
+              AND s.value IS NOT DISTINCT FROM m.value)
+        """,
+        [series_id],
+    )
+    inserted = run(
+        con,
+        """
+        INSERT INTO macro_observations
+        SELECT s.series_id, s.ref_date, s.value, s.realtime_start, s.realtime_end, true, ?, ?
+        FROM _syn s ANTI JOIN macro_observations m USING (series_id, ref_date, realtime_start)
+        """,
+        [run_id, ingested_at],
+    )
+    con.unregister("_syn")
+    return int(inserted[0][0]) if inserted else 0
+
+
+def macro_rows(
+    con: duckdb.DuckDBPyConnection, series_ids: list[str], *, max_realtime_start: dt.date
+) -> pl.DataFrame:
+    """Vintage rows (real and synthetic) with ``realtime_start <= max_realtime_start``."""
+    return query(
+        con,
+        """
+        SELECT series_id, ref_date, value, realtime_start, realtime_end, is_lag_assumed
+        FROM macro_observations
+        WHERE list_contains(?, series_id) AND realtime_start <= ?
+        """,
+        [series_ids, max_realtime_start],
+    )
+
+
+def latest_macro_vintage(con: duckdb.DuckDBPyConnection, series_ids: list[str]) -> pl.DataFrame:
+    """Open (current) vintage rows: ``realtime_end = 9999-12-31``."""
+    return query(
+        con,
+        """
+        SELECT series_id, ref_date, value FROM macro_observations
+        WHERE list_contains(?, series_id) AND realtime_end = DATE '9999-12-31'
+        """,
+        [series_ids],
+    )
+
+
+def has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
+    return bool(run(con, "SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name])[0][0])

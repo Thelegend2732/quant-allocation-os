@@ -147,3 +147,22 @@ def provider(sleeps: list[float]) -> TiingoProvider:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(_env_file=None, TIINGO_API_KEY=API_KEY, QOS_DATA_DIR=tmp_path)  # type: ignore[call-arg]
+
+
+# ------------------------------------------------------------ FRED (Spec 03)
+from tests.fred_fake import FRED_KEY, FRED_URL, FakeFred  # noqa: E402
+
+from quant_os.data.fred import FredProvider  # noqa: E402
+
+
+@pytest.fixture
+def fake_fred() -> Iterator[FakeFred]:
+    fake = FakeFred()
+    with respx.mock(assert_all_called=False) as router:
+        router.get(url__regex=FRED_URL).mock(side_effect=fake.handler)
+        yield fake
+
+
+@pytest.fixture
+def fred_provider(sleeps: list[float]) -> FredProvider:
+    return FredProvider(FRED_KEY, min_interval=0.0, sleep=sleeps.append)
