@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §13) · Rev 1 (§14) **APPROVED — 2026-12-07** |
+| Status | **APPROVED — 2026-12-07** (decisions in §13) · Rev 1 (§14) **APPROVED — 2026-12-07** · Rev 2 (§15) **APPROVED — 2026-12-08** |
 | Packages | `quant_os.risk` (covariance → correlation → distance), `quant_os.optimizers` (HRP), `quant_os.viz` (Plotly figures, new — Q6), `scripts/` (Phase 0 runner) |
 | Depends on | Spec 00 (global conventions), Spec 01 (`load_returns`, `ReturnPanel`) |
 | Delivery | **Phase 0** — closes the vertical slice: data lake → covariance → HRP → Plotly chart |
@@ -297,3 +297,14 @@ Raised while implementing. Neither changes the algorithm or any approved decisio
 |---|---|---|---|
 | R1 | §7.1 P3 | Drop the second clause ("checked on the internal core *without* the E8 canonical sort … the algorithm itself is order-free"). It is **false**: the leaf order of `leaves_list` depends on input indices, and bisection by halves depends on the leaf order, so the paper's HRP is *not* permutation invariant by itself. Replaced by: (a) the public `hrp_weights` is exactly invariant thanks to E8 (unchanged, holds to 1e-12); (b) the core's **tree** is invariant: the cophenetic distance matrix of the linkage is equivariant under permutation on tie-free inputs. | Random 6-asset Σ, seed 42: core weights differ by 0.125 under a permutation; leaf orders `A F D E B C` vs `A F E D B C`. |
 | R2 | §7.4 | The `skfolio` reference config is `HierarchicalRiskParity(distance_estimator=PearsonDistance(), seriation_estimator=HierarchicalSeriation(HierarchicalClustering(linkage_method=SINGLE), optimal_ordering=False))`, with return columns passed in canonical (sorted) order. `skfolio` 1.15 applies optimal leaf ordering by default, which changes the bisection halves. | With that config, max abs weight difference ≤ 6e-17 on 5 random universes; with skfolio defaults, 0.27. |
+
+## 15. Revision 2 — pluggable robust covariance (APPROVED 2026-12-08)
+
+Raised by Spec 04 (Q7, Q9). **Additive only**: every default reproduces Phase 0/1 output bit for bit; no approved decision changes.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §5.2 | `Covariance` gains `spec: CovarianceSpec` (default sample), `is_singular: bool = False`, `diagnostics: EstimatorDiagnostics \| None = None`; `estimator` holds `CovarianceSpec.label()` (`"sample"` by default). Definitions in Spec 04 §9.3. |
+| R2 | §5.1 | `hrp_allocation` and `hrp_history` gain `estimator: CovarianceSpec = CovarianceSpec()` and `cluster_estimator: CovarianceSpec \| None = None`. The window is passed to `estimate_covariance(window, estimator)` (Spec 04) instead of `sample_covariance`. `HRPResult.params` records `estimator` and `cluster_estimator` labels. |
+| R3 | §4.1, §5.1 | `hrp_weights(..., clustering_corr: ArrayLike \| None = None)`: an `N' × N'` correlation indexed like `cov.assets` (symmetric, finite, unit diagonal, entries in `[−1, 1]`; else `ValueError`). When given, **stage 1 (tree)** uses it instead of `corr(cov)`; stages 2–3 (quasi-diagonal order and bisection) are unchanged and still use `cov`. Rows/columns of excluded degenerate assets are dropped consistently. `HRPResult.correlation` remains `corr(cov)`. This is the López de Prado (MLAM §2.6) use of a detoned correlation: clustering only. With `cluster_estimator` set, the API builds `clustering_corr` from `estimate_covariance(window, cluster_estimator)` on the same window. |
+| R4 | §7 | New tests: default `estimator` reproduces Phase 0 weights bitwise; `clustering_corr = corr(cov)` gives identical weights to the default; a `clustering_corr` with a different tree changes `order` but keeps P1, P2, P4; malformed `clustering_corr` raises. |

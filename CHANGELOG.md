@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 2 specs)
+- `specs/04_robust_covariance.md` approved (Phase 2): Ledoit-Wolf (identity / diagonal / constant-correlation targets), OAS, EWMA, Marčenko-Pastur denoising and detoning as drop-in `Covariance` estimators, diagnostics, ex-post evaluation and a Plotly risk report. Copulas deferred to Spec 05. Spec 02 Rev 2 (additive): estimator selection in the HRP API and optional `clustering_corr` for the HRP tree.
+
 ### Added
 - **Phase 1 closed (2026-12-08).** First live loads: 14 ETFs from Tiingo (run `01a25544-6d01…`, 48,093 vendor rows, 0 unfilled gaps, `adjClose` match 100%) and all 10 FRED series with full ALFRED vintage history (final run `01a25551-8cf1…`, 848,994 raw rows, status `success`, 0 unit/frequency mismatches). Data-quality report in `reports/data_quality.html`.
 - Spec 03 Rev 2: `late_release` info issue for observations first published after the series' archive start with a lag above `max_plausible_lag_days` (live: 2025 government-shutdown UNRATE/INDPRO releases, 113 BAA10Y, 40 DGS2/DGS10/DTB3, 32 VIXCLS days, 1 NFCI week); `classify_first_vintages` in `quant_os.core.macro_pit`.
