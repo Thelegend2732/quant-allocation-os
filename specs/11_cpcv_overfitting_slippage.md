@@ -132,7 +132,7 @@ at each t_k:  n*(t_k) = argmax_n  ŜR_n(net returns on (t_k − L, t_k])      L 
 ```
 
 - Inputs at `t_k` are realized returns through the close of `t_k` and the trials' own PIT weights at `t_k`, so there is no look-ahead (test W1).
-- **Warm-up (B3).** The first WFS decision is `t_36`: the first `t_k` with `L = 36` months (756 sessions) of realized net returns for every trial (2013-12-31 on the common sample). WFS has **no position before `t_36`**. Every comparison involving WFS (metrics, ΔSR tests, DSR, wealth curves) uses the **common subsample from `t_36` onward**, with every other trial and benchmark replayed from the same first decision.
+- **Warm-up (B3).** The first WFS decision is `t_36`: the first `t_k` with `L = 36` months (756 sessions) of realized net returns for every trial (2014-01-31 on the common sample: the first net return is dated 2011-01-04, so 2013-12-31 has only 753 sessions; erratum to the earlier "2013-12-31" estimate, definition unchanged). WFS has **no position before `t_36`**. Every comparison involving WFS (metrics, ΔSR tests, DSR, wealth curves) uses the **common subsample from `t_36` onward**, with every other trial and benchmark replayed from the same first decision.
 - Replayed by `backtest.replay` from the composed `WeightSchedule`, so trial switches pay real turnover and costs (Spec 10 A3).
 - Reported like a Spec 10 strategy (headline metrics, ΔSR vs 60/40 and `w_eq` with the LW test, own PSR). For DSR it is **one more trial** and is reported in a **separate row/block with `N = 30`** (the 29 distinct trials + WFS, `V[ŜR]` over those 30 on the `t_36` subsample). The main DSR table stays at `N = 29` (§9.2).
 - Sensitivity `L ∈ {12, 36, 60}` months, ranking metric gross vs net.
