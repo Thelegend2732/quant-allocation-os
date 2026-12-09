@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §15) · together with Spec 02 Rev 2 · Rev 1 (§16) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-08** (decisions in §15) · together with Spec 02 Rev 2 · Rev 1 (§16) **APPROVED — 2026-12-08** · Rev 2 (§17) **APPROVED — 2026-12-09** |
 | Packages | `quant_os.risk` (estimators, diagnostics, evaluation), `quant_os.viz` (risk figures), `quant_os.api` (estimator selection), `scripts/` (Phase 2 risk report) |
 | Depends on | Spec 00 (conventions), Spec 01/03 (`load_returns`, 14-ETF universe), Spec 02 (`estimation_window`, `Covariance`, `hrp_weights`) |
 | Delivery | **Phase 2**, roadmap items 1, 2 and 4 (shrinkage, RMT denoising/detoning, validation). Item 3 (copulas) → Spec 05 (Q1). |
@@ -187,6 +187,10 @@ C_dt ← diag(C_dt)^{-½} C_dt diag(C_dt)^{-½}
 
 - Removes the market mode(s), amplifying sector/cluster structure (MLAM §2.6). The result has rank `N − m`: **singular by construction**. The `Covariance` is flagged `is_singular=True`, `ensure_psd` is called with `warn_condition=False` (the condition number is recorded in diagnostics instead), and every consumer that inverts Σ must reject a singular covariance (Phase 3 contract).
 - Guard: any `diag(C_dt)_ii ≤ 1e-12` before renormalization (an asset fully explained by the market mode) → `NumericalError`.
+- **Spectral-gap guard (Rev 2).** The removed subspace must be a complete, well-separated eigenspace. Detoning is **skipped** — `C'` returned unchanged, diagnostic `detone_skipped="no_market_mode"`, a `NumericalWarning`, `is_singular=False` — when either
+  (i) detone follows denoise and `k < n_markets` (fewer signal eigenvalues than market modes to remove), or
+  (ii) `λ_m − λ_{m+1} ≤ DETONE_GAP_TOL · λ_1` with `DETONE_GAP_TOL = 1e-6` (eigenvalues of `C'`, descending).
+  Rationale: inside a degenerate eigenspace `eigh` returns an arbitrary basis, so a partial projector `Σ_{i≤m} v_i v_iᵀ` is not a function of `C'` (it depends on LAPACK, column order and round-off) and P3/P8 fail by O(1). Eigenvector perturbation is ≈ `ε_mach·λ_1/gap`, so a relative gap of `1e-6` bounds it at ≈ `2e-10`, inside the RMT tolerance of P3 (`1e-9`). Typical trigger: `constant_residual` denoise with `k = 0` gives `C' = I`.
 - MLAM recommends detoned matrices for **clustering**, not for allocation. Q7 proposes using them only for HRP's tree.
 
 ## 7. Late entrants (HYG, EMB, DBC) and varying universes
@@ -212,7 +216,7 @@ Nothing new is invented: eligibility and complete case remain Spec 00 §4.3 / Sp
 | E8 | Non-PSD base (externally supplied Σ to `rmt_denoise`) | `ensure_psd` raises `NumericalError` beyond tolerance. |
 | E9 | `d² = 0` / `γ̂ = 0` (S already equals target) | `δ* = 0`, no division. |
 | E10 | MP fit fails to converge | `scipy` status ≠ success → `NumericalError` (no silent fallback); diagnostic carries the status. |
-| E11 | Column permutation | All estimators are permutation-**equivariant** (`Σ̂(XP) = PᵀΣ̂(X)P`) — no canonical sort needed at this stage (HRP still applies its own, Spec 02 E8). Ties in eigenvalues do not affect the reconstructed matrix (eigen-projector invariance). |
+| E11 | Column permutation | All estimators are permutation-**equivariant** (`Σ̂(XP) = PᵀΣ̂(X)P`) — no canonical sort needed at this stage (HRP still applies its own, Spec 02 E8). Ties in eigenvalues do not affect the reconstructed matrix **only when complete eigenspaces are removed or modified** (eigen-projector invariance: denoise acts on whole groups). A partial projector on a degenerate eigenspace is not unique — detone therefore applies the spectral-gap guard of §6.4 (Rev 2). |
 
 ## 9. Contracts
 
@@ -251,7 +255,7 @@ marchenko_pastur_bounds(q: float, sigma2: float) -> tuple[float, float]
 marchenko_pastur_pdf(lam: FloatArray, q: float, sigma2: float) -> FloatArray
 fit_mp_sigma2(eigenvalues: FloatArray, q: float, *, method: MPFit) -> MPFitResult   # sigma2, lambda_plus, status
 rmt_denoise(corr: FloatArray, q: float, *, method, mp_fit, alpha) -> DenoiseResult  # corr, n_factors, eigvals before/after
-detone(corr: FloatArray, eigvals: FloatArray, eigvecs: FloatArray, *, n_markets: int) -> FloatArray
+detone(corr: FloatArray, *, n_markets: int, n_factors: int | None = None) -> DetoneResult   # corr, skipped, gap (Rev 2)
 
 # quant_os.risk.evaluation  (pure; ex-post evaluation only — see §10.2)
 realized_covariance(x_future: FloatArray) -> FloatArray
@@ -272,7 +276,7 @@ turnover(w_prev, w_next) -> float                                 # ½ Σ |Δw|
 | `is_singular` | `bool` | `False` |
 | `diagnostics` | `EstimatorDiagnostics \| None` | `None` |
 
-`EstimatorDiagnostics` (frozen): `n_obs: int`, `n_eff: float`, `q: float`, `shrinkage: float | None`, `target: str | None`, `mp_sigma2: float | None`, `lambda_minus/lambda_plus: float | None`, `n_factors: int | None`, `rmt_skipped: str | None`, `eigenvalues_base: (N,)` and `eigenvalues_final: (N,)` (of the **correlation**, descending), `condition_base/condition_final: float`, `effective_rank: float` (= `exp(−Σ p_i ln p_i)`, `p = λ/Σλ`), `solver_status: str | None`.
+`EstimatorDiagnostics` (frozen): `n_obs: int`, `n_eff: float`, `q: float`, `shrinkage: float | None`, `target: str | None`, `mp_sigma2: float | None`, `lambda_minus/lambda_plus: float | None`, `n_factors: int | None`, `rmt_skipped: str | None`, `detone_skipped: str | None` (Rev 2), `eigenvalues_base: (N,)` and `eigenvalues_final: (N,)` (of the **correlation**, descending), `condition_base/condition_final: float`, `effective_rank: float` (= `exp(−Σ p_i ln p_i)`, `p = λ/Σλ`), `solver_status: str | None`.
 
 ### 9.4 Integration with `hrp_weights` and the API
 
@@ -286,7 +290,7 @@ Inputs: simple daily returns (decimals). Outputs: daily covariance in simple-ret
 
 ### 9.6 New constants (`quant_os.core.constants`, Spec 04 section — not Spec 00 conventions)
 
-`DEFAULT_EWMA_HALF_LIFE = 63`, `RMT_KDE_BANDWIDTH = 0.01`, `RMT_MIN_ASSETS = 4`, `MP_SIGMA2_BOUNDS = (1e-5, 1 − 1e-5)`, `MP_GRID_POINTS = 1000`.
+`DEFAULT_EWMA_HALF_LIFE = 63`, `RMT_KDE_BANDWIDTH = 0.01`, `RMT_MIN_ASSETS = 4`, `MP_SIGMA2_BOUNDS = (1e-5, 1 − 1e-5)`, `MP_GRID_POINTS = 1000`, `DETONE_GAP_TOL = 1e-6` (Rev 2).
 
 ## 10. Diagnostics report (`quant_os.viz.risk`, `scripts/run_risk_phase2.py`)
 
@@ -346,6 +350,7 @@ Run only the active module (CLAUDE.md rule 5): `uv run pytest tests/math_propert
 | R2 | `targeted_shrinkage` with `α = 1` equals the input correlation; `α = 0` zeroes noise off-diagonal structure in the noise subspace. |
 | R3 | `k = 0` ⇒ `C' = I`; `k = N` ⇒ `C' = C`; `N' < RMT_MIN_ASSETS` ⇒ pass-through + warning. |
 | T1 | Detone: `v_iᵀ C_dt v_i ≈ 0` for removed modes before renormalization; unit diagonal; rank `N − m`; `is_singular=True`; `gmv_weights` rejects it. |
+| T2 | Detone spectral-gap guard (Rev 2): `LW-CC + denoise + detone` on `N = 4, T = 30, seed = 0` is permutation-equivariant and translation-invariant (P3/P8 tolerances), warns, sets `detone_skipped="no_market_mode"`, `is_singular=False`; `detone(I_N)` and a matrix with `λ_1 = λ_2` are returned unchanged with the warning; well-separated spectra are unaffected (T1). |
 | W1 | EWMA weights sum to 1, are increasing toward the most recent row, `N_eff` matches closed form; `h → ∞` (1e12) equals `XᵀX/T` to `1e-10`; `h → 0⁺` ⇒ `Σ → x_T x_Tᵀ` (rank 1). |
 | D1–D5 | Rule 4 matrix for `estimate_covariance` with every spec: leading/trailing/interior NaN panels (through `estimation_window`), identical pair (E4), near-collinear (E5), `N > T` via `min_obs` override (E3), single asset (E1), short window (E6), inf (Spec 02 E10). |
 | D6 | Constant series: `"raise"` → `DegenerateAssetError`; `"exclude"` → reason `"zero_variance"`; and a white-box test showing identity-target LW **without** the guard would assign it variance `δ*μ̄ > VAR_FLOOR` (the hazard §4 prevents). |
@@ -450,3 +455,18 @@ Raised while implementing. No approved decision or formula changes; R1, R2, R6 c
 | R6 | §11.2 S2 | The loop-transcription cross-check of LW-CC runs for `N ≥ 3`. With `N = 2`, `F = S` exactly; the transcription divides by a round-off `γ̂` and returns an arbitrary `δ`, while R3 returns 0 (same matrix; covered by S3). | — |
 
 Approved by the project owner on 2026-12-08 (R1–R6 as written). On Q10, in light of R5 and the Phase 2 report: the API default **stays the sample covariance** (bitwise compatibility with Phases 0–1); EWMA and LW constant-correlation remain available only by explicit `estimator=` selection.
+
+## 17. Revision 2 — detone on a degenerate spectrum (APPROVED 2026-12-09)
+
+Raised by two Hypothesis failures of the full suite (P3 permutation, P8 translation) for `LW-CC + denoise + detone` with `N = 4, T = 30, seed = 0`.
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §6.4, §9.2, §9.3, §9.6 | Spectral-gap guard: detone is skipped (`C'` unchanged, `detone_skipped="no_market_mode"`, `NumericalWarning`, `is_singular=False`) when `k < n_markets` after denoise or when `λ_m − λ_{m+1} ≤ DETONE_GAP_TOL·λ_1`, `DETONE_GAP_TOL = 1e-6`. `detone` returns a `DetoneResult` (`corr`, `skipped`, `gap`). | With `q = 7.5`, `λ+ = (1 + q^{-½})² = 1.864` exceeds `λ_max = 1.460` of the LW-CC correlation, so `k = 0` and `C' = I`. Detoning `I` removed an arbitrary eigenvector: the original, column-permuted and shifted panels gave three different matrices (max relative difference 97; the shifted one zeroed asset 0's correlations). |
+| R2 | §8 E11 | Eigen-projector invariance holds only when complete eigenspaces are removed or modified; partial projectors on a degenerate eigenspace are guarded by R1. | As R1. |
+| R3 | §8 E10 | **Follow-up, no change in this revision:** the KDE Marčenko–Pastur fit failed to converge (`scipy` status `ABNORMAL`) on 1 of 400 random panels of the P-test domain (`N ∈ [4, 12]`, `T ∈ [30, 300]`). E10 already raises `NumericalError`; the MP solver is not touched here and the case is tracked separately. | Seeded sample of 400 panels, `LW-CC + denoise`. |
+| R4 | §11.1, §11.2 | Tests: P1 asserts `is_singular == (detone applied)`; new T2 regression (`N = 4, T = 30, seed = 0`: P3, P8, warning, `detone_skipped`) and a direct `detone(I)` test (gap guard without denoise). Integration `test_ex_post_evaluation_frame`: "no GMV" is asserted exactly where `is_singular` (one synthetic month now hits the guard). | — |
+
+Production impact: none expected. On the 14-ETF universe `LW-CC + denoise` finds `k ≥ 2` on all 251 month-ends (Rev 1 R5), so the top eigenvalue is a separated signal mode; verified by recomputing the detone path on the production windows (see the CHANGELOG entry).
+
+Approved by the project owner on 2026-12-09 (option (a), `DETONE_GAP_TOL = 1e-6`).
