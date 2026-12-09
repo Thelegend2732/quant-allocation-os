@@ -16,7 +16,7 @@ Local, institutional-grade Python engine for asset allocation: robust risk estim
 | Convex optimization | `cvxpy` |
 | ML / clustering / covariance shrinkage | `scikit-learn` |
 | Econometrics | `statsmodels` |
-| Regime models | `hmmlearn` |
+| Regime models | own `numpy`/`scipy` implementation (Spec 08); `hmmlearn` dev-only reference |
 | Schemas, config, validation | `pydantic` |
 | Tests | `pytest`, `hypothesis` |
 | Charts | `plotly` |

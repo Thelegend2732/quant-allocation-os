@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §17) · Rev 1 (§18) **APPROVED — 2026-12-08** · **IMPLEMENTED — 2026-12-08** (Phase 3 closed) · together with Spec 06 Rev 2 (§4.5 here, recorded in Spec 06 §19) |
+| Status | **APPROVED — 2026-12-08** (decisions in §17) · Rev 1 (§18) **APPROVED — 2026-12-08** · **IMPLEMENTED — 2026-12-08** (Phase 3 closed) · Rev 2 (§19) **APPROVED — 2026-12-09** · together with Spec 06 Rev 2 (§4.5 here, recorded in Spec 06 §19) |
 | Packages | `quant_os.optimizers.views` (view schema, PIT signal views), `quant_os.optimizers.black_litterman` (equilibrium prior, Ω calibration, posterior), `quant_os.optimizers.mean_variance` (utility, target-return min-variance, max-Sharpe, frontier), `quant_os.viz.black_litterman` (figures), `quant_os.api.allocation` (additive: return model in the PIT input build), `config/views/` (versioned view files), `scripts/` (Phase 3 BL / MV report) |
 | Depends on | Spec 00 (conventions, Rev 2 finalization), Spec 01/03 (`load_returns`, `load_macro` PIT, `load_risk_free`, registry), Spec 02 (`estimation_window`, `Covariance`), Spec 04 (`estimate_covariance`, `CovarianceSpec`, `is_singular`), Spec 06 (+ Rev 1: `OptimizationInputs`, `AllocationResult`/`AllocationHistory`, `ConstraintSet` and presets, `omega(w, rc, k)` homogenized constraints, `finalize_weights`, `solve`, `drift_weights`, `allocation_histories`, `risk_budgeting_newton`, `cvar_weights`) |
 | Delivery | **Phase 3**, roadmap item 2 (Black-Litterman with view confidence) + mean-variance / max-Sharpe (Spec 06 non-goal). Closes Phase 3. Requires **Spec 06 Rev 2** (additive contract changes, §4.5). |
@@ -604,3 +604,12 @@ Deviations found while implementing and running the Phase 3 report. R1–R8 desc
 | R8 | §12 report | `bl_history_figure` is split into `view_consistency_figure` and `stability_figure`, which reuse Spec 06's `weights_history_figure`, `turnover_figure` and `concentration_figure`. Also added: `confidence_sweep_figure`, `prior_comparison_figure`, `mv_frontier_figure`. `bl_history.csv` uses the Spec 06 `AllocationHistory.frame()` schema (weights, risk contributions, turnover). The per-date χ² is shown in the figure, not written to the CSV. | Reuse over duplication; one long schema for all histories. |
 | R9 | §5.7 χ² | Compute `χ²_views` on **annualized** quantities: `χ²_ann = 252 · χ²_daily`. The p-value then comes from `χ²_K(χ²_ann)`. | The statistic is homogeneous of degree 1 in the return horizon (`(Q−PΠ)²` scales h², `A` scales h), so the daily value is 252× too small, unlike the posterior, which is horizon-invariant. The literature applies the test to annual inputs. Effect at `as_of`: χ² goes from 0.0008 to 0.20 (p stays ≈ 0.995). Historical minimum: p ≈ 0.55. The conclusion is unchanged. |
 | R10 | §12 report note | `HistoricalMeanSpec` (756 sessions on all 14 assets) first produces weights on 2010-10-29. Equilibrium and BL histories start 2006-01-31. The stability table states each model's first date. | Honest comparison; the turnover gap is large enough that the sample difference does not change the conclusion. |
+
+## 19. Revision 2 — regime-conditional prior and `regime_tilt` (APPROVED 2026-12-09, with Spec 08)
+
+Additive (Spec 08 §8.1, §8.3); every existing result unchanged.
+
+| # | Section | Change |
+|---|---|---|
+| R11 | §4.3, §6.2 | `SignalViewSpec.signal` gains `"regime_tilt"`: absolute views on the four asset groups, `q = p μ_mix^ex`, `ω = 252·Σ_k q_k² pΣ_kpᵀ/(n_eff,k + κ_0)`. |
+| R12 | §5.1 | With `inputs.cov = Σ_mix` the equilibrium prior is `Π = δΣ_mix w_eq` (closes Q12, regime-conditional prior); no change to `black_litterman`. |

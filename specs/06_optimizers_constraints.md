@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-08** (decisions in §17) · together with Spec 00 Rev 2 · Rev 1 (§18) **APPROVED — 2026-12-08** · Rev 2 (§19) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-08** (decisions in §17) · together with Spec 00 Rev 2 · Rev 1 (§18) **APPROVED — 2026-12-08** · Rev 2 (§19) **APPROVED — 2026-12-08** · Rev 3 (§20) **APPROVED — 2026-12-09** |
 | Packages | `quant_os.optimizers` (common contract, constraint engine, baselines, risk budgeting, HERC, NCO, CVaR, HRP adapter), `quant_os.viz.optimizers` (comparison figures), `quant_os.api.allocation` (single date + history), `scripts/` (Phase 3 optimizer report) |
 | Depends on | Spec 00 (conventions), Spec 01/03 (`load_returns`, asset registry with `asset_class`), Spec 02 (`estimation_window`, `Covariance`, `hrp_weights`, `HRPResult`/`HRPHistory`, Rev 2 `clustering_corr`), Spec 04 (`estimate_covariance`, `CovarianceSpec`, `is_singular`, `turnover`), Spec 05 (`historical_var_es`, `component_es`, `fit_copula`/`simulate_returns`) |
 | Delivery | **Phase 3**, roadmap items 1 (NCO), 3 (Mean-CVaR), 4 (Risk Parity / ERC) and 5 (common constraint layer). Item 2 (Black-Litterman) → **Spec 07** (Q1). Also delivers HERC (deferred here by Spec 02 Q3) and ES risk budgeting (announced by Spec 05 §8.5). |
@@ -662,3 +662,14 @@ Raised by Spec 07 (§4.5 there, which holds the full text). Additive only: every
 | R4 | §10 | `optimization_inputs(mu=...)` also accepts a `ReturnModelSpec` (`"historical"` unchanged); `allocation_histories(..., return_model=...)`. |
 | R5 | §5.6 | Mean-variance (utility, min-variance, max-Sharpe) embeds every constraint natively. |
 
+
+## 20. Revision 3 — regime inputs and dynamic policies (APPROVED 2026-12-09, with Spec 08)
+
+Additive only (Spec 08 §8.1, §9): with `regime=None` and `policy=None` every result is bitwise unchanged.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §4.1 | `OptimizationInputs.regime: RegimeContext \| None = None`; with `regime_cov="mixture"`, `inputs.cov.matrix = Σ_mix`. |
+| R2 | §10 | `optimization_inputs(..., regime=None, regime_cov="mixture", regime_required=True)`. |
+| R3 | §4.4 | `params["regime"]`, `extras["regime_filtered" / "regime_predicted" / "vt_scale" …]`. |
+| R4 | §10 | `allocation(..., policy=None)`, `allocation_histories(..., regime=None, policy=None)`; `regime_blend` and `vol_target` policies. Closes Q6 (cash sleeve + vol target). |

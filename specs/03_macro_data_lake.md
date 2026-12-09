@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-07** (decisions in §14) · Rev 1 (§15) and Rev 2 (§16) **APPROVED — 2026-12-08** |
+| Status | **APPROVED — 2026-12-07** (decisions in §14) · Rev 1 (§15) and Rev 2 (§16) **APPROVED — 2026-12-08** · Rev 3 (§17) **APPROVED — 2026-12-09** |
 | Packages | `quant_os.data` (FRED client, ingestion, loaders), `quant_os.core` (pure point-in-time transforms), `quant_os.viz` (DQ figures), `scripts/` (DQ report) |
 | Depends on | Spec 00 (global conventions), Spec 01 (data lake layers, schema, ingestion mechanics) |
 | Supersedes | **Spec 01 §7** (FRED macro). Extends Spec 01 §4 (schema), §6 (checks), §8 (API), §10 (tests). On approval, Spec 01 gets a Rev 3 row pointing here. |
@@ -352,3 +352,12 @@ Evidence: runs `01a25544-cd38-…` (partial: DGS10, T10Y2Y failed) and `01a25548
 | R7 | §5.1 | Windowed download uses windows of **1,000** vintage dates (`max_vintages_per_request`). | FRED's cap is 2,000, but it reported 2,001 vintage dates for a window holding exactly 2,000 (one boundary date counted on top). Already fixed in code with a regression test, since it is an implementation parameter, not a rule. |
 
 Notes for the Phase 4 spec (no rule change): INDPRO is rebased across vintages (first-release vs latest level differs by up to 80 index points), so `mode="realtime"` levels are not comparable across base-year changes; transforms must stay vintage-consistent (§3.4). Share of backfilled observations inside the 2005+ backtest window: BAA10Y 41%, T10Y2Y 40%, NFCI 29%, VIXCLS 26%, DGS2/DGS10/DTB3 2.7%, CPI/INDPRO/UNRATE < 1%.
+
+## 17. Revision 3 — Phase 4 PIT transforms (APPROVED 2026-12-09, with Spec 08)
+
+Additive; existing loaders and outputs unchanged. Full text in Spec 08 §4.
+
+| # | Section | Change |
+|---|---|---|
+| R8 | §6 | `load_macro_rows(series_ids, *, as_of)`: every vintage row (synthetic backfill included) with `realtime_start ≤ κ(as_of)`, `realtime_end` **censored** to open when it falls after `κ(as_of)` (a later closing date reveals a later revision). |
+| R9 | §3.4 | `core.macro_pit.derive_vintages`: vintage-consistent transforms (`log_yoy`, `ma3`, `sahm_gap`, `level`) as derived vintage tables whose rows live on the intersections of the source intervals; `visible_at(derive(R), κ) = g(visible_at(R, κ))`. Resolves the INDPRO rebasing note of R2. |

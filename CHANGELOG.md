@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 4 specs)
+- `specs/08_hmm_regimes_dynamic_allocation.md` approved (Phase 4, part 1): vintage-consistent PIT macro features (derived vintages, censored `realtime_end`), Gaussian HMM with prefix-scan filtering and exact marginalization of missing features (filtered / predicted probabilities only), regime-conditional moments with NIW shrinkage and their predictive mixture `Σ_mix`, additive hooks into Specs 06/07 (`regime=`, `regime_tilt` BL view, `regime_blend`, vol-target overlay with SHY). Spec 03 Rev 3, Spec 06 Rev 3, Spec 07 Rev 2 approved with it. Phase 4 split into Specs 08 and 09 (stress, Monte Carlo, GARCH, multi-day ES).
+
 ### Added (Phase 3 implementation — Black-Litterman and mean-variance, Spec 07)
 - **Phase 3 closed (2026-12-08).** Specs 06 and 07 delivered.
 - `quant_os.optimizers.black_litterman`: equilibrium prior `Π = δΣw_eq` with `w_eq` from a reference policy portfolio (`REFERENCE_WEIGHTS`), equal, inverse-vol or ERC; `δ = 2.5` or target-Sharpe; `τ = 0.05` or `1/T`; Ω by He-Litterman, Idzorek closed form (`C = 0` drops the view, `C = 1` certain) or manual σ_view; update-form posterior `μ_BL`, `M`, `Σ_BL = Σ + M` with exact per-view contributions, unconstrained tilt and the Theil / Fusai-Meucci χ² consistency test on annualized inputs (Rev 1 R9). Return models `EquilibriumSpec`, `BlackLittermanSpec`, `HistoricalMeanSpec` behind `build_return_model`; `ReturnModel` / `BLPosterior` contracts.
