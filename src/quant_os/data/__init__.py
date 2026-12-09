@@ -2,7 +2,13 @@
 
 from quant_os.data.fred import FredProvider, MacroProvider
 from quant_os.data.ingest import HISTORY_START, ingest_prices
-from quant_os.data.loaders import load_macro, load_macro_vintage, load_returns, load_risk_free
+from quant_os.data.loaders import (
+    load_macro,
+    load_macro_rows,
+    load_macro_vintage,
+    load_returns,
+    load_risk_free,
+)
 from quant_os.data.macro import ingest_fred
 from quant_os.data.models import IngestionReport, MacroPanel, ReturnPanel, RiskFreeSeries
 from quant_os.data.providers import PriceProvider, TiingoProvider
@@ -22,6 +28,7 @@ __all__ = [
     "ingest_fred",
     "ingest_prices",
     "load_macro",
+    "load_macro_rows",
     "load_macro_vintage",
     "load_returns",
     "load_risk_free",

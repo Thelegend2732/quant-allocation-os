@@ -65,3 +65,7 @@ class InfeasibleConstraintsError(OptimizationError):
 
 class NumericalWarning(UserWarning):
     """Ill-conditioned or numerically fragile computation (Spec 00 §5)."""
+
+
+class ConvergenceWarning(UserWarning):
+    """An iterative estimator (e.g. EM, Spec 08 §6.3) stopped before its tolerance."""

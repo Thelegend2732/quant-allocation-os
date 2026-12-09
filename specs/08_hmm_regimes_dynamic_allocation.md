@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-09** (decisions in §19) · together with Spec 03 Rev 3, Spec 06 Rev 3, Spec 07 Rev 2 (§18) |
+| Status | **IMPLEMENTED — 2026-12-09** · APPROVED 2026-12-09 (decisions in §19) · **Rev 1 APPROVED 2026-12-09 (§20)** · together with Spec 03 Rev 3, Spec 06 Rev 3, Spec 07 Rev 2 (§18) |
 | Packages | `quant_os.core.macro_pit` (additive: derived vintages), `quant_os.data` (additive loader), `quant_os.regimes` (features, HMM, labels, moments), `quant_os.optimizers` (additive: regime inputs, `regime_tilt` view, policies), `quant_os.viz.regimes`, `quant_os.api.regimes`, `scripts/run_regimes_phase4.py` |
 | Depends on | Spec 00 (+ Rev 1–2), Spec 01/03 (+ Rev 1–2: vintages, visibility `κ(t)`, `late_release`, `is_lag_assumed`, staleness), Spec 02/04 (`estimation_window`, `Covariance`, `CovarianceSpec`, EWMA), Spec 06 (+ Rev 1–2: `OptimizationInputs`, `allocate`, `ConstraintSet`, `finalize_weights`, `ASSET_GROUPS`, drift), Spec 07 (+ Rev 1: `ReturnModel`, `SignalViewSpec`, Ω units, `risk_free_at`) |
 | Delivery | **Phase 4, part 1 of 2** — roadmap items 1 ("Gaussian HMM … filtered probabilities only") and 2 ("Regime-conditional moments feeding the optimizers"), plus deferred items: Spec 03 R2 note (INDPRO rebasing), Spec 06 Q6 (cash sleeve + vol target), Spec 07 Q12 (regime-conditional prior). Items 3–4 (stress, regime-switching Monte Carlo) and Spec 05 Q9/Q10 (GARCH filtering, multi-day ES) go to **Spec 09** (preview §16). |
@@ -294,7 +294,7 @@ The contrast between the PIT path and the smoothed path at `as_of` is plotted. T
 Spec 00 §4.3 needs ≥ 95 % coverage. An expanding window back to 2005 would exclude HYG, EMB and DBC (listed 2006–07) for years. Rule:
 
 - **eligible set** = `cov.assets` of the Spec 06 252-session window at `t` (unchanged Σ-only rule);
-- **regime window** = sessions `[max(first valid session of each eligible asset), t]`, optionally capped to the last `L` sessions (`window="expanding"` default, or an int, Q10). The window is complete-case **by construction**, so the 95 % rule holds. It starts in late 2007 when all 14 assets are eligible, which still covers the GFC, 2020 and 2022.
+- **regime window** = sessions `[max(first valid session of each eligible asset), t]`, optionally capped to the last `L` sessions (`window="expanding"` default, or an int, Q10). The window is complete-case **by construction**, so the 95 % rule holds. It starts in late 2007 when all 14 assets are eligible; with `REGIME_MIN_OBS = 756` sessions the **first regime-conditional decision is the 2010-12 month-end** (Rev 1 R2). The window still contains the GFC, 2020 and 2022 as estimation data.
 - minimum length `REGIME_MIN_OBS = 756` sessions, else `InsufficientDataError` (then `optimization_inputs` falls back, §8.1).
 
 ### 7.2 Weights
@@ -451,7 +451,7 @@ Properties tested:
 | E6 | EM not converged in `HMM_MAX_ITER` | Best iterate kept, `converged=False`, `ConvergenceWarning`. Allowed. Counted in the history. |
 | E7 | `K = 1` | Valid: `p ≡ 1`, `Σ_mix = Σ_0` (M1). Used as the no-regime control in tests. |
 | E8 | Label flip between consecutive fits | Output follows the canonical order (§6.4); `label_flip=True` recorded; no re-ordering. |
-| E9 | Today's feature NaN (CPI-YoY Oct-2026 at `as_of` 2026-12-09) | Marginalized; `observed_mask_t` shows it; the report prints the features missing at `as_of`. |
+| E9 | Latest derived observation null (CPI-YoY Oct-2026, base Oct-2025 null) | The Spec 03 panel skips a null latest observation and carries the previous reference period (Sep-2026 YoY) with its true age; NaN only once that age exceeds the staleness limit, then marginalized (Rev 1 R1). At `as_of` 2026-12-09 `cpi_yoy` = Sep-2026 YoY, age 38 sessions. `observed_mask_t` and the report show values and ages. |
 | E10 | `late_release` during the 2025 shutdown | Visibility authoritative (Spec 03 R6); cell carried until staleness, then NaN ⇒ marginalized. Never "re-timed". |
 | E11 | `is_lag_assumed` cells in training | Used (Spec 03 Q4), flagged, share reported per fit. A test proves they are the only cells that can differ between `as_of` truncations (F6). |
 | E12 | INDPRO rebase between `t` and `T` | `ip_yoy` unchanged beyond genuine revisions of growth (D2). The naive panel-level YoY counterexample is a test. |
@@ -529,8 +529,8 @@ class VolTargetOverlay:  kind: Literal["vol_target"] = "vol_target"; target_vol:
 ### 12.1 Runs
 
 - **`as_of` fit:** `K ∈ {2,3,4}` × `{diag, full}` with BIC/AIC table; default model in detail.
-- **PIT history:** month-ends 2001-01 → `as_of`, refit monthly (default) and annual.
-- **Allocations** (month-ends 2008-01 → `as_of`, after the regime window reaches `REGIME_MIN_OBS`), presets `long_only` / `policy`:
+- **PIT history:** month-ends 2005-01 → `as_of`, refit monthly (default) and annual (Rev 1 R3).
+- **Allocations** (month-ends 2008-01 → `as_of`; regime variants start at 2010-12, when the regime window reaches `REGIME_MIN_OBS`, Rev 1 R2), presets `long_only` / `policy`:
   - ERC, HRP, GMV, MV(BL equilibrium);
   - each with (a) unconditional Σ (Phase 3), (b) `Σ_mix`, (c) `regime_blend`, (d) (b) + vol-target overlay.
 
@@ -594,7 +594,7 @@ No realized performance (Phase 5).
 | D1 | (hypothesis over random vintage tables) `visible_at(derive(R), κ) = g(visible_at(R, κ))` for all `κ`. Derived intervals never overlap per `ref`. Row count ≤ Σ source rows over lags. |
 | D2 | Rebase invariance: multiplying every value of one vintage by `c > 0` leaves `log_yoy` unchanged. The naive "realtime panel then YoY" construction gives the spurious jump (counterexample fixture shaped like INDPRO 2025-11-24). |
 | D3 | `realtime_end` censoring: a row closed after `κ(as_of)` appears open. Derived intervals at `as_of` do not depend on any `realtime_start > κ(as_of)` (perturbation test). |
-| D4 | Nulls: Oct-2025 fixture ⇒ `log_yoy` null at Oct-2025 and Oct-2026. `ma3`/`sahm_gap` follow the min-count rule exactly at the boundary (2 of 3 / 8 of 12 pass; 1 of 3 / 7 of 12 fail). Never 0, never interpolated. |
+| D4 | Nulls: Oct-2025 fixture ⇒ derived `log_yoy` **row** null at Oct-2025 and Oct-2026 (the feature panel then carries the previous period, E9 / Rev 1 R1). `ma3`/`sahm_gap` follow the min-count rule exactly at the boundary (2 of 3 / 8 of 12 pass; 1 of 3 / 7 of 12 fail). Never 0, never interpolated. |
 | D5 | Late release: UNRATE Sep-2025 fixture (published 2025-11-20) invisible at the 2025-10-31 regime date, visible at 2025-11-28. Age and staleness → NaN exactly at `max_staleness + 1`. |
 | D6 | `is_lag_assumed` is OR-propagated through transforms and month averages. |
 | F6 | Prefix invariance of `build_features` (realtime), except flagged cells (Spec 03 R1 pattern). The flagged-only property is proved separately. |
@@ -744,3 +744,15 @@ All open questions of §17 resolved by the project owner on 2026-12-09, **each p
 | Q16 | Extensions out of scope. |
 
 Any change to these decisions requires a new revision of this spec and re-approval.
+
+## 20. Revision 1 — APPROVED 2026-12-09
+
+Raised by the first implementation and the production report (`reports/regimes_phase4.html`, as_of 2026-12-09). Approved by the project owner with the decisions below.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §10 E9, §13.2 D4 | **Null latest derived observation.** `long_panel` (Spec 03) never treats an observation whose value is null as the latest; it carries the previous reference period within staleness. So `cpi_yoy` at 2026-11-30 / 2026-12-09 is the Sep-2026 YoY (ages 31 / 38 sessions), not NaN. Accepted as the specified behaviour: the observation exists but has no value, and the previous one is what an analyst would use. The derived vintage row itself stays null (D4 tests the row). E9 and D4 rewritten. |
+| R2 | §7.1, §12.1 | **First regime-conditional decision 2010-12.** The complete-case window starts in late 2007 (HYG, EMB, DBC listings), and `REGIME_MIN_OBS = 756` sessions puts the first decision at the 2010-12 month-end, not 2008-01. Text corrected; regime variants in the report start there (192 months to 2026-11). |
+| R3 | §6.3, §12.1, §19 Q6 | **Model order and history start.** BIC at as_of 2026-12-09 ranks K=4 full (5528) < K=3 full (6120) < K=4 diag (6396) < K=2 full (6408) < K=3 diag (6873) < K=2 diag (7640). Decision: keep **K = 3 diagonal** as default (interpretability, parameter count vs ≈ 430 monthly rows, stable canonical labels); BIC stays a diagnostic. The PIT history of the report starts at **2005-01** (≥ 168 training rows), because with shorter expanding windows the meaning of the states drifts across refits (PIT calm share 27 % vs 47 % in-sample over 2001–2026). |
+| R4 | §9.2, §12.1 | **Vol target stays absolute** (`VT_TARGET_VOL = 0.08`, configurable). In the report the overlay variant (d) is applied **only to the higher-risk allocations (MV / Black-Litterman)**: risk-based allocators (ERC, HRP, GMV) have ex-ante vol 1–6 % and the overlay never binds (`vt_scale = 1` in every month). No relative target. |
+| R5 | §11, §8.1, §9.2, §13.4 | **Documented API / test deviations (code unchanged):** (a) `load_macro_rows(series_ids, *, as_of, settings)` returns `(rows, max_staleness, calendar)`; (b) `regime_context(cov, as_of, spec, *, settings, state, cov_mode)` takes the eligible `Covariance` instead of `assets`, so moments are on `cov.assets` by construction; (c) when `regime_required=False` and the regime is unavailable, `optimization_inputs` emits a `RuntimeWarning("regime_unavailable …")` and returns unconditional inputs (nothing is written to `params`); (d) the vol overlay, when the total-turnover cap binds, moves `s` from the unconstrained root toward the **minimum-turnover scale** (a breakpoint of the piecewise-linear turnover) to the nearest feasible value, rather than toward `s_prev`; (e) I1/I2 are proved by pure tests (filter truncation H3/H4, feature prefix invariance F6, state truncation and moment look-ahead in `test_regime_moments.py`) instead of a fixture-database integration test. Also added beyond §11: `regime_history(..., features=, keep_states=)`, `allocation_histories(..., regime_history_=)` to share one PIT history, `api.allocation.apply_policy`, `engine.result_for_weights`, `regimes.state` (`regime_state`, `session_weights`, `moments_for_state`). |

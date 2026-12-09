@@ -36,8 +36,8 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Black-Litterman / mean-variance report (prior vs posterior, view impact, frontiers, Michaud stability) — Spec 07
 
 ## Phase 4 — HMM Regimes & Stress (Specs 08 + 09)
-- [ ] Gaussian HMM on PIT macro + market features (own numpy/scipy implementation, `hmmlearn` as dev-only reference), filtered (not smoothed) probabilities only — Spec 08
-- [ ] Regime-conditional moments feeding the optimizers (Σ_mix, regime-conditional BL prior, `regime_tilt` view, `regime_blend` and vol-target overlay) — Spec 08
+- [x] Gaussian HMM on PIT macro + market features (own numpy/scipy implementation, `hmmlearn` as dev-only reference), filtered (not smoothed) probabilities only — Spec 08 (done 2026-12-09)
+- [x] Regime-conditional moments feeding the optimizers (Σ_mix, regime-conditional BL prior, `regime_tilt` view, `regime_blend` and vol-target overlay) — Spec 08
 - [ ] Historical stress scenarios (2008, 2020, 2022) and hypothetical shocks — Spec 09
 - [ ] Monte Carlo simulation under regime-switching dynamics (GARCH-filtered margins, multi-day ES) — Spec 09
 

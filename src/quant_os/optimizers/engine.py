@@ -356,18 +356,23 @@ def _result(inputs: OptimizationInputs, spec: Any, rc: ResolvedConstraints,
                     effective_n=float(1.0 / (w**2).sum()), effective_bets=_entropy_bets(rcv),
                     max_weight=float(w.max()))
     to = None if inputs.w_prev is None else full_turnover(w_full, inputs.w_prev)
+    params = {"estimator": inputs.cov.estimator, "n_obs": inputs.cov.n_obs,
+              "clustering_corr": inputs.clustering_corr is not None,
+              "scenarios": None if inputs.scenarios is None else inputs.scenarios.kind,
+              "n_scenarios": None if inputs.scenarios is None else inputs.scenarios.values.shape[0],
+              "preset": rc.name, "spec": spec.model_dump(),
+              "return_model": None if inputs.returns is None else inputs.returns.label}
+    if inputs.regime is not None:  # Spec 06 Rev 3 R3 (keys absent without a regime: C1)
+        params["regime"] = inputs.regime.label
+        extras.setdefault("regime_filtered", np.array(inputs.regime.state.filtered))
+        extras.setdefault("regime_predicted", np.array(inputs.regime.state.predicted))
     return AllocationResult(
         as_of=inputs.as_of if inputs.as_of is not None else inputs.cov.end,
         method=spec.label(), assets=uni, weights=w_full, eligible=eligible, excluded=excluded,
         covariance=s, risk_contributions=_scatter(rcv, eligible, uni), es_contributions=tail["ces95"],
         es99_contributions=tail["ces99"], ex_ante=ex, turnover=to,
         constraints=constraint_report(w, rc, projection_distance=proj), solver=solver,
-        params={"estimator": inputs.cov.estimator, "n_obs": inputs.cov.n_obs,
-                "clustering_corr": inputs.clustering_corr is not None,
-                "scenarios": None if inputs.scenarios is None else inputs.scenarios.kind,
-                "n_scenarios": None if inputs.scenarios is None else inputs.scenarios.values.shape[0],
-                "preset": rc.name, "spec": spec.model_dump(),
-                "return_model": None if inputs.returns is None else inputs.returns.label},
+        params=params,
         extras=extras, expected=_expected(inputs, spec, eligible, w),
     )
 
@@ -385,3 +390,28 @@ def as_allocation(hrp: HRPResult, inputs: OptimizationInputs) -> AllocationResul
                                    linkage_input=hrp.params["linkage_input"]),  # type: ignore[arg-type]
                    rc, eligible, dict(hrp.excluded), s, w, rcv, 0.0, None,
                    {"linkage": hrp.linkage, "order": hrp.order})
+
+
+def result_for_weights(inputs: OptimizationInputs, spec: Any, constraints: ConstraintSet | None,
+                       w_full: npt.ArrayLike, extras: dict[str, Any], *,
+                       projection_distance: float = 0.0) -> AllocationResult:
+    """``AllocationResult`` for externally composed weights (Spec 08 §9: policies).
+
+    ``w_full`` is indexed like ``inputs.universe`` and must be zero off the eligible
+    set. The weights pass ``finalize_weights`` (unchanged when already clean and in
+    ``Ω``), so every Spec 06 guarantee holds for blended / overlaid portfolios.
+    """
+    constraints = ConstraintSet() if constraints is None else constraints
+    eligible, excluded = _eligible(inputs, spec)
+    s, _, _, _ = _sub(inputs, eligible)
+    pos = {a: i for i, a in enumerate(inputs.universe)}
+    wf = np.asarray(w_full, dtype=np.float64)
+    off = [a for a in inputs.universe if a not in set(eligible)]
+    if off and np.abs(wf[[pos[a] for a in off]]).max() > 1e-12:
+        raise OptimizationError("composed weights put mass on ineligible assets")
+    rc = check_feasibility(constraints, eligible, inputs.asset_classes,
+                           universe=inputs.universe, w_prev=inputs.w_prev)
+    w = finalize_weights(wf[[pos[a] for a in eligible]], rc)
+    rcv = variance_contributions(s, w)
+    return _result(inputs, spec, rc, eligible, excluded, s, w, rcv, projection_distance, None,
+                   dict(extras))

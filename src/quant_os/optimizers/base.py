@@ -83,6 +83,7 @@ class OptimizationInputs(BaseModel):
     w_prev: np.ndarray | None = None
     excluded: dict[str, str] = {}
     returns: ReturnModel | None = None  # Spec 06 Rev 2 R1 (Spec 07)
+    regime: Any | None = None  # Spec 06 Rev 3 R1: quant_os.regimes.RegimeContext
 
     @model_validator(mode="after")
     def _check(self) -> OptimizationInputs:
@@ -121,6 +122,16 @@ class OptimizationInputs(BaseModel):
                 raise ValueError("returns.cov_prior must equal cov.matrix")
             if self.mu is None or not np.array_equal(self.mu, rm.mu_excess + rm.rf_daily):
                 raise ValueError("inputs.mu must equal returns.mu_excess + returns.rf_daily")
+        if self.regime is not None:  # Spec 06 Rev 3 R1
+            from quant_os.regimes.models import RegimeContext
+
+            if not isinstance(self.regime, RegimeContext):
+                raise ValueError("regime must be a RegimeContext")
+            if self.regime.cov_mode == "mixture":
+                if self.regime.moments.assets != self.cov.assets:
+                    raise ValueError("regime.moments.assets must equal cov.assets")
+                if not np.array_equal(self.regime.moments.cov_mix, self.cov.matrix):
+                    raise ValueError("cov.matrix must equal the regime mixture covariance")
         _freeze(self.clustering_corr, self.mu, self.w_prev)
         return self
 

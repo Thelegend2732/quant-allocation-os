@@ -32,6 +32,7 @@ from quant_os.core.constants import (
     VAR_FLOOR,
     VIEW_SIGNAL_IC,
 )
+from quant_os.data.registry import ASSET_GROUPS, REFERENCE_WEIGHTS
 
 FloatArray = npt.NDArray[np.float64]
 VIEW_SCHEMA_VERSION = 1
@@ -137,7 +138,7 @@ class ViewSpec(BaseModel):
         return self.effective_from <= t and (self.expires is None or t <= self.expires)
 
 
-SignalName = Literal["momentum_xs", "credit_carry", "term_carry"]
+SignalName = Literal["momentum_xs", "credit_carry", "term_carry", "regime_tilt"]  # Spec 07 Rev 2 R11
 
 
 class SignalViewSpec(BaseModel):
@@ -322,6 +323,55 @@ def macro_carry_view(spec: SignalViewSpec, macro_values: npt.ArrayLike) -> ViewC
     return ViewCandidate(spec.name, "relative", Leg(assets=long, weighting="equilibrium"),
                          Leg(assets=short), "signal", spec.uncertainty, score=z,
                          rationale=f"{series} z-score {z:+.2f}")
+
+
+REGIME_TILT_GROUPS: tuple[str, ...] = ("equity", "govt", "credit", "real_assets")
+
+
+def regime_tilt_views(spec: SignalViewSpec, moments: Any | None,
+                      asset_classes: Mapping[str, str]) -> list[ViewCandidate | Inactive]:
+    """Absolute regime-mixture views on the four asset groups (Spec 07 Rev 2 R11, Spec 08 §8.3).
+
+    For group ``G`` with leg ``p_G`` (``REFERENCE_WEIGHTS`` over the members present in
+    ``moments.assets``, renormalized):
+
+    ``q_G = 252 · p_G μ_mix^ex`` (annualized excess), ``s_G² = Σ_k q_k² p_G Σ_k p_Gᵀ / (n_eff,k + κ_0)``,
+    ``ω_G = 252 · s_G² · c_ω`` (daily Σ units) ⇔ ``Manual(std_ann = 252 · s_G · √c_ω)``.
+
+    ``moments`` is a ``RegimeMoments`` (``None`` ⇒ every view inactive, ``"regime_unavailable"``).
+    The caller must resolve the views on ``moments.assets`` (the covariance's eligible set).
+    """
+    names = [f"{spec.name}:{g}" for g in REGIME_TILT_GROUPS]
+    if moments is None:
+        return [Inactive(n, "regime_unavailable") for n in names]
+    c_om = float(spec.params.get("confidence_scale", 1.0))
+    if not (c_om > 0.0 and math.isfinite(c_om)):
+        raise ValueError("regime_tilt confidence_scale must be finite and > 0")
+    assets = tuple(moments.assets)
+    out: list[ViewCandidate | Inactive] = []
+    for g, name in zip(REGIME_TILT_GROUPS, names, strict=True):  # four groups (non-temporal)
+        members = [a for a in assets if ASSET_GROUPS.get(asset_classes.get(a, ""), "") == g
+                   and REFERENCE_WEIGHTS.get(a, 0.0) > 0.0]
+        if not members:
+            out.append(Inactive(name, "leg_ineligible"))
+            continue
+        raw = np.array([REFERENCE_WEIGHTS[a] for a in members])
+        pos = {a: i for i, a in enumerate(assets)}
+        p = np.zeros(len(assets))
+        p[[pos[a] for a in members]] = raw / raw.sum()
+        q_ann = TRADING_DAYS * float(p @ moments.mu_excess_mix)
+        pvar_k = np.einsum("i,kij,j->k", p, moments.cov, p)
+        s2 = float(np.sum(moments.q**2 * pvar_k / (moments.n_eff + moments.prior_obs)))
+        if not s2 > 0.0:
+            out.append(Inactive(name, "degenerate_view_portfolio"))
+            continue
+        std_ann = TRADING_DAYS * math.sqrt(s2 * c_om)
+        leg = Leg(assets=tuple(members), weighting="explicit",
+                  weights={a: float(REFERENCE_WEIGHTS[a]) for a in members})
+        out.append(ViewCandidate(name, "absolute", leg, None, "signal", Manual(std_ann=std_ann),
+                                 q_ann=q_ann, rationale=f"regime-mixture excess return of {g}: "
+                                 f"{q_ann:+.2%} p.a. (view s.d. {std_ann:.2%})"))
+    return out
 
 
 # --------------------------------------------------------------------------- pick matrix

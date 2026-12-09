@@ -5,6 +5,7 @@ Every module imports these values; none may redefine them as literals.
 
 from __future__ import annotations
 
+import datetime as _dt
 from typing import Final
 
 # §1 Base currency
@@ -80,3 +81,22 @@ MOMENTUM_N: Final[int] = 3  # assets per leg
 MACRO_Z_WINDOW: Final[int] = 5 * TRADING_DAYS  # 1,260 sessions for macro z-scores
 SIGNAL_Z_CLIP: Final[float] = 3.0
 MAX_SHARPE_K_FLOOR: Final[float] = 1e-12  # Charnes-Cooper scale below this ⇒ unbounded
+
+# Spec 08 — macro regimes (HMM), regime-conditional moments, dynamic policies
+
+REGIME_FEATURE_START: Final[_dt.date] = _dt.date(1991, 1, 31)  # first regime date (§5.5)
+FEATURE_MIN_COUNT_SHARE: Final[float] = 2.0 / 3.0  # window aggregates: ≥ 2/3 non-null inputs
+HMM_N_STATES: Final[int] = 3  # Q6
+HMM_MIN_TRAIN: Final[int] = 120  # monthly rows (10 years), Q7
+HMM_N_INIT: Final[int] = 5  # random EM starts (+ warm start)
+HMM_MAX_ITER: Final[int] = 500
+HMM_TOL: Final[float] = 1e-6  # relative change of the log-likelihood
+HMM_VAR_FLOOR: Final[float] = 1e-3  # emission variance floor on standardized features
+HMM_TRANS_PSEUDOCOUNT: Final[float] = 1.0  # Dirichlet pseudo-count per transition cell
+REGIME_PRIOR_OBS: Final[float] = 126.0  # ν_0 = κ_0 sessions of NIW shrinkage (Q10)
+REGIME_MIN_OBS: Final[int] = 3 * TRADING_DAYS  # 756 sessions in the regime window
+VT_TARGET_VOL: Final[float] = 0.08  # vol-target overlay σ*, annualized (Q12)
+VT_MIN_SCALE: Final[float] = 0.25  # minimum risky share s_min (Q12)
+STRESS_WEIGHTS: Final[dict[str, float]] = {  # canonical labelling (§6.4), / 5 applied in code
+    "ln_vix": 1.0, "credit": 1.0, "nfci": 1.0, "unemp_gap": 1.0, "ip_yoy": -1.0,
+}

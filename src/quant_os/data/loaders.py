@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 
 from quant_os.core.errors import InsufficientDataError
-from quant_os.core.macro_pit import knowledge_date, long_panel, visible_at
+from quant_os.core.macro_pit import censor_realtime_end, knowledge_date, long_panel, visible_at
 from quant_os.core.returns import annual_to_daily_rate, total_return_frame
 from quant_os.data import store
 from quant_os.data.models import MacroMode, MacroPanel, ReturnKind, ReturnPanel, RiskFreeSeries
@@ -252,3 +252,36 @@ def load_risk_free(
         is_lag_assumed=panel.is_lag_assumed[:, 0].copy(),
         as_of=as_of,
     )
+
+
+def load_macro_rows(
+    series_ids: Sequence[str], *, as_of: dt.date, settings: Settings | None = None
+) -> tuple[pl.DataFrame, dict[str, int], pl.Series]:
+    """Censored vintage rows known at ``κ(as_of)`` (Spec 03 Rev 3 R8, Spec 08 §4.2).
+
+    Returns
+    -------
+    rows : DataFrame (``VINTAGE_SCHEMA``)
+        Every real and synthetic row with ``realtime_start ≤ κ(as_of)``; a
+        ``realtime_end`` after ``κ(as_of)`` is reported as open (a later closing date
+        would reveal a later revision).
+    max_staleness : dict
+        ``series_id -> max_staleness_sessions`` from the registry.
+    calendar : Series[Date]
+        NYSE sessions stored in the database.
+    """
+    settings = settings or Settings()
+    ids = tuple(s.strip().upper() for s in series_ids)
+    if not ids or len(set(ids)) != len(ids):
+        raise ValueError(f"series_ids must be non-empty and unique, got {ids}")
+    con = _macro_connection(settings)
+    try:
+        reg = _macro_registry(con, ids)
+        calendar = store.sessions_from_db(con)
+        rows = store.macro_rows(con, list(ids), max_realtime_start=knowledge_date(as_of))
+    finally:
+        con.close()
+    staleness = {
+        s: int(v) for s, v in zip(reg["series_id"], reg["max_staleness_sessions"], strict=True) if s in ids
+    }
+    return censor_realtime_end(rows, as_of), staleness, calendar
