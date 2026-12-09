@@ -100,3 +100,20 @@ VT_MIN_SCALE: Final[float] = 0.25  # minimum risky share s_min (Q12)
 STRESS_WEIGHTS: Final[dict[str, float]] = {  # canonical labelling (§6.4), / 5 applied in code
     "ln_vix": 1.0, "credit": 1.0, "nfci": 1.0, "unemp_gap": 1.0, "ip_yoy": -1.0,
 }
+
+# Spec 10 — realized performance and out-of-sample evaluation (module constants, Q9)
+COST_GRID_BPS: Final[tuple[float, ...]] = (0.0, 5.0, 10.0, 20.0)  # linear cost per side, bp (Q4)
+HEADLINE_COST_BPS: Final[float] = 10.0
+BPS: Final[float] = 1e-4
+DUP_TE_TOL: Final[float] = 1e-4  # annualized TE at or below which two series are one trial (A2)
+BOOT_REPS: Final[int] = 5000  # Ledoit-Wolf studentized circular block bootstrap (Q5)
+BOOT_BLOCK_MIN: Final[int] = 5  # sessions
+BOOT_BLOCK_MAX: Final[int] = 63  # sessions
+ROLLING_WINDOW: Final[int] = 3 * TRADING_DAYS  # 36-month rolling Sharpe / vol (756 sessions)
+MZ_MIN_CV: Final[float] = 0.15  # Mincer-Zarnowitz reported only if CV(ex-ante variance) ≥ this (Rev 1 R6)
+EPISODES: Final[dict[str, tuple[_dt.date, _dt.date]]] = {  # calendar windows, inclusive (Q8)
+    "GFC 2008-09": (_dt.date(2008, 1, 2), _dt.date(2009, 12, 31)),
+    "Covid H1-2020": (_dt.date(2020, 1, 2), _dt.date(2020, 6, 30)),
+    "2022 inflation shock": (_dt.date(2022, 1, 3), _dt.date(2022, 12, 30)),
+    "2025-26 recent": (_dt.date(2025, 1, 2), _dt.date(2026, 12, 9)),
+}

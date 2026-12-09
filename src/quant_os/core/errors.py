@@ -69,3 +69,8 @@ class NumericalWarning(UserWarning):
 
 class ConvergenceWarning(UserWarning):
     """An iterative estimator (e.g. EM, Spec 08 §6.3) stopped before its tolerance."""
+
+
+class DataIntegrityError(QuantOSError):
+    """Inputs contradict a contract that upstream code guarantees, e.g. a held asset
+    without a return (Spec 10 §5.3)."""
