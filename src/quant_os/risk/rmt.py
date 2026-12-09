@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from scipy.optimize import minimize
 
 from quant_os.core.constants import (
+    DETONE_GAP_TOL,
     MP_GRID_POINTS,
     MP_SIGMA2_BOUNDS,
     RMT_KDE_BANDWIDTH,
@@ -227,11 +228,51 @@ def rmt_denoise(
                          eigenvalues_after=after)
 
 
-def detone(corr: npt.ArrayLike, *, n_markets: int = 1) -> FloatArray:
-    """Remove the top ``n_markets`` eigen-modes and renormalize (Spec 04 §6.4).
+class DetoneResult(BaseModel):
+    """Output of ``detone``.
+
+    Attributes
+    ----------
+    corr : ndarray (N, N)    detoned correlation, or the input unchanged when skipped
+    skipped : str | None     "no_market_mode" when the spectral-gap guard fired (Rev 2)
+    gap : float              relative gap ``(λ_m − λ_{m+1}) / λ_1`` of the input
+    """
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    corr: np.ndarray
+    skipped: str | None = None
+    gap: float
+
+    @model_validator(mode="after")
+    def _freeze(self) -> DetoneResult:
+        self.corr.flags.writeable = False
+        return self
+
+
+def detone(
+    corr: npt.ArrayLike, *, n_markets: int = 1, n_factors: int | None = None
+) -> DetoneResult:
+    """Remove the top ``n_markets`` eigen-modes and renormalize (Spec 04 §6.4, Rev 2).
 
     ``C_dt = C − Σ_{i≤m} λ_i v_i v_iᵀ`` (eigen-pairs of ``C`` itself), then unit
     diagonal. The result has rank ``N − m``: singular by construction.
+
+    Spectral-gap guard (Rev 2): the removed modes must span a complete, separated
+    eigenspace. If ``n_factors`` (signal eigenvalues found by a preceding denoise) is
+    ``< n_markets``, or ``λ_m − λ_{m+1} ≤ DETONE_GAP_TOL · λ_1``, the partial projector
+    is not unique (``eigh`` picks an arbitrary basis of a degenerate eigenspace), so
+    ``C`` is returned unchanged with ``skipped="no_market_mode"`` and a
+    ``NumericalWarning``.
+
+    Parameters
+    ----------
+    corr : array_like (N, N)
+        Correlation matrix (unit diagonal, PSD).
+    n_markets : int
+        Number of leading modes ``m`` to remove, ``1 ≤ m < N``.
+    n_factors : int, optional
+        ``k`` of a preceding ``rmt_denoise`` (``None`` when there is none).
 
     Raises
     ------
@@ -245,8 +286,17 @@ def detone(corr: npt.ArrayLike, *, n_markets: int = 1) -> FloatArray:
     if not 1 <= n_markets < n:
         raise ValueError(f"n_markets must be in [1, N-1] = [1, {n - 1}], got {n_markets}")
     val, vec = sorted_eigh(c)
+    gap = float((val[n_markets - 1] - val[n_markets]) / val[0])
+    reason = None
+    if n_factors is not None and n_factors < n_markets:
+        reason = f"denoise found k={n_factors} < n_markets={n_markets} signal modes"
+    elif gap <= DETONE_GAP_TOL:
+        reason = f"relative gap λ_m − λ_m+1 = {gap:.2e} ≤ DETONE_GAP_TOL={DETONE_GAP_TOL:g}"
+    if reason is not None:
+        warnings.warn(f"detoning skipped (no_market_mode): {reason}", NumericalWarning, stacklevel=2)
+        return DetoneResult(corr=c.copy(), skipped="no_market_mode", gap=gap)
     vm = vec[:, :n_markets]
     resid = symmetrize(c - (vm * val[:n_markets]) @ vm.T)
     if (np.diag(resid) <= 1e-12).any():
         raise NumericalError("detoning removed all variance of at least one asset")
-    return unit_diagonal(resid)
+    return DetoneResult(corr=unit_diagonal(resid), gap=gap)

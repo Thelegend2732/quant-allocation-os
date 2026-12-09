@@ -128,6 +128,7 @@ class EstimatorDiagnostics(BaseModel):
     lambda_plus: float | None = None
     n_factors: int | None = None
     rmt_skipped: str | None = None
+    detone_skipped: str | None = None  # Spec 04 Rev 2
     eigenvalues_base: np.ndarray
     eigenvalues_final: np.ndarray
     condition_base: float

@@ -43,6 +43,7 @@ RMT_KDE_BANDWIDTH: Final[float] = 0.01
 RMT_MIN_ASSETS: Final[int] = 4
 MP_SIGMA2_BOUNDS: Final[tuple[float, float]] = (1e-5, 1.0 - 1e-5)
 MP_GRID_POINTS: Final[int] = 1000
+DETONE_GAP_TOL: Final[float] = 1e-6  # Spec 04 Rev 2: min relative gap (λ_m − λ_{m+1})/λ_1 to detone
 EVAL_HORIZON: Final[int] = 21  # Spec 04 Q12: ex-post evaluation horizon (sessions)
 
 # Spec 05 §9.6 — copulas, tail dependence and tail risk (module defaults)

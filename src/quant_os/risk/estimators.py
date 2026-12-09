@@ -123,8 +123,8 @@ def estimate_covariance(
     x, assets, excluded = _degenerate_guard(window, on_degenerate)
     t, n = x.shape
     sigma_raw, t_eff, delta, target = _base(x, spec)
-    singular = spec.detone is not None
-    plain = spec.denoise is None and not singular
+    plain = spec.denoise is None and spec.detone is None
+    singular = False  # True once a detone is actually applied (Rev 2 guard may skip it)
 
     # The plain path mirrors sample_covariance exactly (ensure_psd with its warning).
     sigma_base = ensure_psd(sigma_raw, warn_condition=plain)
@@ -147,7 +147,12 @@ def estimate_covariance(
                 "solver_status": None if dn.fit is None else dn.fit.status,
             }
         if spec.detone is not None:
-            corr = detone(corr, n_markets=spec.detone.n_markets)
+            k = fit_kw.get("n_factors") if spec.denoise is not None else None
+            dt_res = detone(corr, n_markets=spec.detone.n_markets,
+                            n_factors=k if isinstance(k, int) else None)
+            corr = np.array(dt_res.corr)
+            singular = dt_res.skipped is None
+            fit_kw["detone_skipped"] = dt_res.skipped
         sigma = ensure_psd(corr * np.outer(sd, sd), warn_condition=not singular)
 
     eig_final = _corr_eigenvalues(sigma)

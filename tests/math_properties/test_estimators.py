@@ -78,7 +78,8 @@ def test_p1_p2_symmetric_psd_finite(p, name) -> None:
     w = np.linalg.eigvalsh(m)
     assert w[0] >= -1e-10 * w[-1]
     assert cov.estimator == ALL_SPECS[name].label() and cov.diagnostics is not None
-    assert cov.is_singular == (ALL_SPECS[name].detone is not None)
+    applied = ALL_SPECS[name].detone is not None and cov.diagnostics.detone_skipped is None
+    assert cov.is_singular == applied  # Rev 2: a skipped detone leaves a non-singular matrix
 
 
 # ------------------------------------------------------------------ P3 permutation
@@ -94,6 +95,25 @@ def test_p3_permutation_equivariance(p, name, rnd) -> None:
     a = _est(x, name).matrix
     b = _est(x[:, perm], name).matrix
     _close(b, a[np.ix_(perm, perm)], _rtol(name))
+
+
+# ------------------------------------------------------------------ T2 detone guard regression (Rev 2)
+
+
+def test_t2_detone_guard_regression_n4_t30() -> None:
+    """Falsifying Hypothesis case of P3/P8 before Rev 2: denoise finds k = 0 (C' = I)."""
+    x = factor_returns(30, 4, 0)
+    spec = ALL_SPECS["lw_cc+denoise+detone"]
+    with pytest.warns(NumericalWarning, match="no_market_mode"):
+        cov = estimate_covariance(make_window(x), spec)
+    d = cov.diagnostics
+    assert d.n_factors == 0 and d.detone_skipped == "no_market_mode" and not cov.is_singular
+    # Same matrix as denoise alone (detone was a pass-through).
+    _close(cov.matrix, _est(x, "lw_cc+denoise").matrix, 1e-12)
+    perm = [2, 0, 3, 1]
+    _close(_est(x[:, perm], "lw_cc+denoise+detone").matrix, cov.matrix[np.ix_(perm, perm)], 1e-9)  # P3
+    shift = np.random.default_rng(0).normal(0, 0.01, 4)
+    _close(_est(x + shift, "lw_cc+denoise+detone").matrix, cov.matrix, 1e-9)  # P8
 
 
 # ------------------------------------------------------------------ P4 global scale

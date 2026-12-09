@@ -135,7 +135,9 @@ def test_r3_small_universe_passthrough() -> None:
 @pytest.mark.parametrize("m", [1, 2])
 def test_t1_detone_removes_market_modes(m) -> None:
     c = _corr(500, 10, k=3)
-    out = detone(c, n_markets=m)
+    res = detone(c, n_markets=m)
+    assert res.skipped is None and res.gap > 1e-6
+    out = res.corr
     val, vec = sorted_eigh(c)
     resid = c - (vec[:, :m] * val[:m]) @ vec[:, :m].T
     for i in range(m):
@@ -161,6 +163,39 @@ def test_t1_detone_validation() -> None:
     perfect = np.ones((3, 3))  # every asset is the market
     with pytest.raises(NumericalError, match="all variance"):
         detone(perfect, n_markets=1)
+
+
+# ------------------------------------------------------------------ T2 spectral-gap guard (Rev 2)
+
+
+@pytest.mark.parametrize("n", [3, 4, 8])
+def test_t2_detone_identity_is_skipped(n) -> None:
+    """C = I: every eigenvalue tied, the 'market mode' is arbitrary -> pass-through."""
+    eye = np.eye(n)
+    with pytest.warns(NumericalWarning, match="no_market_mode"):
+        res = detone(eye, n_markets=1)
+    assert res.skipped == "no_market_mode" and res.gap == pytest.approx(0.0, abs=1e-15)
+    np.testing.assert_array_equal(res.corr, eye)
+
+
+def test_t2_detone_tied_top_eigenvalues_without_denoise() -> None:
+    """λ_1 = λ_2 (degenerate top eigenspace) is guarded even with no preceding denoise."""
+    block = np.array([[1.0, 0.6], [0.6, 1.0]])
+    c = np.kron(np.eye(2), block)  # two identical clusters: eigenvalues 1.6, 1.6, 0.4, 0.4
+    with pytest.warns(NumericalWarning, match="no_market_mode"):
+        res = detone(c, n_markets=1)
+    assert res.skipped == "no_market_mode" and abs(res.gap) < 1e-12
+    assert detone(c, n_markets=2).skipped is None  # the complete eigenspace is well defined
+    np.testing.assert_array_equal(res.corr, c)
+
+
+def test_t2_detone_k_below_n_markets_is_skipped() -> None:
+    c = _corr(500, 10, k=3)
+    with pytest.warns(NumericalWarning, match="k=1 < n_markets=2"):
+        res = detone(c, n_markets=2, n_factors=1)
+    assert res.skipped == "no_market_mode"
+    np.testing.assert_allclose(res.corr, c, atol=1e-12)
+    assert detone(c, n_markets=2, n_factors=3).skipped is None  # enough signal modes
 
 
 # ------------------------------------------------------------------ D7 invalid input / solver failure

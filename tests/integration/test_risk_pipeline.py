@@ -138,8 +138,12 @@ def test_ex_post_evaluation_frame(loaded, settings) -> None:
     assert last["frobenius_loss"].null_count() == last.height  # no 21 sessions after the end
     scored = ev.filter(pl.col("date") < dt.date(2020, 12, 1))
     assert scored["frobenius_loss"].null_count() == 0
-    detoned = scored.filter(pl.col("estimator") == "detoned")
-    assert detoned["vfr_gmv"].null_count() == detoned.height  # singular: no GMV
+    # No GMV exactly where the detone was applied (singular); a month where the Spec 04
+    # Rev 2 gap guard skipped it (denoise k = 0 on the synthetic panel) stays invertible.
+    flags = hist.diagnostics_frame().filter(pl.col("estimator") == "detoned").select("date", "is_singular")
+    detoned = scored.filter(pl.col("estimator") == "detoned").join(flags, on="date")
+    assert detoned["is_singular"].sum() >= 1
+    assert (detoned["vfr_gmv"].is_null() == detoned["is_singular"]).all()
     assert scored.filter(pl.col("estimator") == "sample")["vfr_gmv"].null_count() == 0
     first = ev.filter(pl.col("date") == dt.date(2020, 1, 31))
     assert first["hrp_turnover"].null_count() == first.height
