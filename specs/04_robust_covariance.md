@@ -215,7 +215,7 @@ Nothing new is invented: eligibility and complete case remain Spec 00 §4.3 / Sp
 | E7 | NaNs (leading/trailing/interior) | Handled upstream by eligibility + complete case (§7); estimators assert `isfinite(X).all()`. |
 | E8 | Non-PSD base (externally supplied Σ to `rmt_denoise`) | `ensure_psd` raises `NumericalError` beyond tolerance. |
 | E9 | `d² = 0` / `γ̂ = 0` (S already equals target) | `δ* = 0`, no division. |
-| E10 | MP fit fails to converge | `scipy` status ≠ success → `NumericalError` (no silent fallback); diagnostic carries the status. |
+| E10 | MP fit fails to converge | `scipy` status ≠ success → `NumericalError` (no silent fallback); diagnostic carries the status. Exception (Rev 3 R1): an L-BFGS-B `ABNORMAL` line-search stop at a **certified local minimum** is accepted. |
 | E11 | Column permutation | All estimators are permutation-**equivariant** (`Σ̂(XP) = PᵀΣ̂(X)P`) — no canonical sort needed at this stage (HRP still applies its own, Spec 02 E8). Ties in eigenvalues do not affect the reconstructed matrix **only when complete eigenspaces are removed or modified** (eigen-projector invariance: denoise acts on whole groups). A partial projector on a degenerate eigenspace is not unique — detone therefore applies the spectral-gap guard of §6.4 (Rev 2). |
 
 ## 9. Contracts
@@ -290,7 +290,7 @@ Inputs: simple daily returns (decimals). Outputs: daily covariance in simple-ret
 
 ### 9.6 New constants (`quant_os.core.constants`, Spec 04 section — not Spec 00 conventions)
 
-`DEFAULT_EWMA_HALF_LIFE = 63`, `RMT_KDE_BANDWIDTH = 0.01`, `RMT_MIN_ASSETS = 4`, `MP_SIGMA2_BOUNDS = (1e-5, 1 − 1e-5)`, `MP_GRID_POINTS = 1000`, `DETONE_GAP_TOL = 1e-6` (Rev 2).
+`DEFAULT_EWMA_HALF_LIFE = 63`, `RMT_KDE_BANDWIDTH = 0.01`, `RMT_MIN_ASSETS = 4`, `MP_SIGMA2_BOUNDS = (1e-5, 1 − 1e-5)`, `MP_GRID_POINTS = 1000`, `DETONE_GAP_TOL = 1e-6` (Rev 2), `MP_CERT_STEP = 1e-4`, `MP_CERT_REL_GRAD = 1e-6` (Rev 3).
 
 ## 10. Diagnostics report (`quant_os.viz.risk`, `scripts/run_risk_phase2.py`)
 
@@ -470,3 +470,19 @@ Raised by two Hypothesis failures of the full suite (P3 permutation, P8 translat
 Production impact: none expected. On the 14-ETF universe `LW-CC + denoise` finds `k ≥ 2` on all 251 month-ends (Rev 1 R5), so the top eigenvalue is a separated signal mode; verified by recomputing the detone path on the production windows (see the CHANGELOG entry).
 
 Approved by the project owner on 2026-12-09 (option (a), `DETONE_GAP_TOL = 1e-6`).
+
+## 18. Revision 3 — Marčenko–Pastur fit stopped at a certified minimum (APPROVED 2026-12-09)
+
+Closes the Rev 2 R3 follow-up.
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §6.2, §8 E10 | `fit_mp_sigma2(method="kde")`: when L-BFGS-B reports `ABNORMAL` (line search failed), the end point `x` is accepted only if it is a **certified local minimum**: (i) `f(x − h) ≥ f(x)` and `f(x + h) ≥ f(x)` with `h = MP_CERT_STEP = 1e-4`, each side evaluated only if it stays inside `MP_SIGMA2_BOUNDS` (at a bound only the interior side is checked); (ii) the projected gradient is small relative to the objective, `|g_proj|·max(x, h) ≤ MP_CERT_REL_GRAD·f(x)` with `MP_CERT_REL_GRAD = 1e-6` (`g_proj = 0` at a bound when `g` points outward). Then `MPFitResult.status = "ABNORMAL (certified local minimum)"`, `MPFitResult.certified = True`, and `EstimatorDiagnostics.mp_certified = True`. Any other failure, or an `ABNORMAL` stop that fails (i) or (ii), still raises `NumericalError`. | See below. |
+| R2 | §9.3 | `EstimatorDiagnostics.mp_certified: bool | None` (None when no KDE fit ran, False for a regular convergence). `solver_status` keeps the optimizer message. | — |
+| R3 | §11 | Tests: the reproduced eigenvalue vector (`N = 11`, `T = 297`, `seed = 1355`, `q = 27`) converges to `σ² ≈ 0.49104` with `certified = True`; an `ABNORMAL` result at a non-minimum (monkeypatched solver) and one with a large relative gradient still raise; a certificate at the lower bound checks only the interior side. | — |
+
+**Cause.** On the reproduced panel L-BFGS-B stops after 3 iterations at `σ² = 0.49104`, a genuine local minimum (the profile rises on both sides at `h = 1e-4` and `1e-6`). The objective is smooth but large (`f ≈ 3.7·10³`, curvature `≈ 5.5·10⁵`): the forward-difference gradient carries a bias `≈ 2.7·10⁻³`, far above the absolute `pgtol = 1e-5` of scipy, so the line search cannot decrease `f` further and returns `ABNORMAL`. Not an initial bracket, flat profile, tolerance-on-`x` or iteration-limit problem. Dividing the objective by `f(0.5)` converges to the same `σ²`, but changes production `σ²` by up to `4.9·10⁻⁸` (3.6 % of fits), so it is not used. Retrying with another optimizer was rejected: it lands in another local minimum (`0.88`), making the estimator discontinuous. The MLAM snippet and skfolio do not check the optimizer status, so the certified point is also what they return. Frequency: the case appeared in 1 of 400 seeded panels; 8 000 further random fits of the P-test domain produced none.
+
+Production impact: none. All 502 KDE fits of the 251 production month-ends (`LW-CC + denoise`, `LW-CC + denoise + detone`) converge regularly (484 projected gradient, 18 relative reduction), so R1 never triggers and every output is bitwise unchanged (verified after implementation).
+
+Approved by the project owner on 2026-12-09 (MP-A).

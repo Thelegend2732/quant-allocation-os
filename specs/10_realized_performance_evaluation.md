@@ -169,7 +169,7 @@ All metrics are deterministic functions of the return vector; rolling windows us
 
 `H0: SR_1 = SR_2` on paired daily excess returns. Studentized **circular block bootstrap** (Politis & Romano 1992) of the pair, statistic `|ΔŜR − ΔŜR*| / se*(Δ)` with HAC standard errors per LW (2008) §3.2:
 
-- block length `b` from Politis–White (2004) / Patton et al. (2009) on the paired series, floored at 5 and capped at 63 sessions; the chosen `b` is reported (Q5);
+- block length `b` from Politis–White (2004) / Patton et al. (2009) on the **influence-function series** `ψ_t = ∇f(μ̂)ᵀ(y_t − ȳ)` (Rev 2 R1), floored at 5 and capped at 63 sessions; the chosen `b` is reported (Q5);
 - `B = BOOT_REPS = 5000` replications, `Generator(DEFAULT_SEED)`, block start indices drawn as one `(B × ⌈T/b⌉)` integer array and expanded by broadcasting: vectorized, no loop over replications or dates;
 - output: `ΔSR` (annualized), 95 % CI (basic bootstrap), two-sided p-value.
 
@@ -347,6 +347,32 @@ Phase 5 split approved: Spec 10 now; Spec 11 (CPCV, purging/embargo, slippage, p
 | R7 | §11 | Added `segment_max_drawdown` (vectorized within-period MDD) to `backtest.metrics`, `break_even_cost` / `linear_cost` / `apply_cost` in `backtest.costs`, `static_schedule`, `evaluation_panel`, `phase4_cache`, `load_schedules`, `load_regimes` in `api.backtest`, and `replay_oracle` (tests only). Regime display names come from `viz.regimes.state_names`: `calm`, `neutral`, `stress`. | API surface beyond §11. |
 | R8 | §11 | Report presentation: the top-5 table lists one row per distinct trial (A2 clusters, represented by the benchmark name when one exists, e.g. `w_eq (static)`); Sharpe differences (`ΔSR`, lag cost) are printed as signed decimals, not percentages. | Owner review of the first report. |
 
-**Technical note on the block length (R3, to revisit).** The automatic Politis–White selector hits the `BOOT_BLOCK_MAX = 63` cap in all 22 Ledoit–Wolf pairs. A possible cause is the simplified variance estimator (R2) or the squared series inflating the selected length through volatility clustering; this will be checked later (e.g. selector on the differential series only, prewhitened QS HAC). A quarterly block over 16 years (≈ 64 blocks) is conservative, and no conclusion of the report depends on it.
+**Technical note on the block length (R3, superseded by Rev 2 R1).** The automatic Politis–White selector hits the `BOOT_BLOCK_MAX = 63` cap in all 22 Ledoit–Wolf pairs. A possible cause is the simplified variance estimator (R2) or the squared series inflating the selected length through volatility clustering; this will be checked later (e.g. selector on the differential series only, prewhitened QS HAC). A quarterly block over 16 years (≈ 64 blocks) is conservative, and no conclusion of the report depends on it.
 
 Approved by the project owner on 2026-12-09 (R1–R8, with the note above).
+
+## 18. Revision 2 — block length on the influence function (APPROVED 2026-12-09)
+
+Raised by the diagnosis of the Rev 1 R3 note (all 22 pairs at the 63-session cap).
+
+| # | Section | Change | Evidence |
+|---|---|---|---|
+| R1 | §8.1, supersedes Rev 1 R3 | The Politis–White block length is computed on the **influence-function series** `ψ_t = ∇f(μ̂)ᵀ(y_t − ȳ)`, `y_t = (x1, x2, x1², x2²)_t`, `f` the Sharpe difference of LW (2008) eq. 2–4: the scalar series whose long-run variance is `se(Δ)²·T`. `b = clip(round(b_PW(ψ)), BOOT_BLOCK_MIN, BOOT_BLOCK_MAX)` with the floor 5 and the cap 63 kept as safeguards. The HAC bandwidth of R2 follows the same `b`. | See the cause below. |
+| R2 | §8.1 | New diagnostic `sharpe_diff_hac(r1, r2)`: LW (2008) §3.1 asymptotic test with a VAR(1)-prewhitened Quadratic-Spectral HAC and the Andrews (1991) AR(1) plug-in bandwidth (no bootstrap). Reported only in the sensitivity row of the report, never in verdicts. | Sensitivity of the borderline pair. |
+| R3 | §11 | The report adds a block-length sensitivity table for the `(d) Σ_mix+VT` pairs: p-values (raw and Holm) with the Rev 1 selector capped at 63, uncapped, `b` on `ψ` (headline) and the prewhitened QS HAC. | Owner request. |
+
+**Cause of the Rev 1 cap.** The `block_length` formula matches Politis–White (2004) with the Patton–Politis–White (2009) correction (`D_CB = (4/3)ĝ(0)²`, flat-top window, `M = 2m̂`). The cap came from taking the maximum over the two excess series **and their squares**: the levels give `b = 1–20` (`m̂ = 0–7`), the squares `b = 60–143` (`m̂ = 16–69`, the autocorrelations of squared returns never fall inside the `2√(log10 T / T)` band for 5 consecutive lags: volatility clustering). It is neither the simplified Parzen variance (R2 of Rev 1) nor a scale factor. In the influence function the common volatility of the two strategies largely cancels: `b_PW(ψ) = 5–19` for most pairs, 27–44 for `(f)`, 69–87 only for the excluded duplicate pairs.
+
+**Sensitivity (production, as_of 2026-12-09, `B = 5000`, Holm per preset on 9 pairs).**
+
+| Pair | p cap 63 | p uncapped | p `b` on `ψ` | p QS prewhitened | Holm: cap 63 / uncapped / `ψ` / QS |
+|---|---|---|---|---|---|
+| `(d)` VT, policy | 0.005 | 0.007 | 0.008 | 0.004 | 0.045 / 0.065 / 0.072 / 0.037 |
+| `(d)` VT, long_only | 0.006 | 0.010 | 0.005 | 0.003 | 0.050 / 0.092 / 0.045 / 0.025 |
+| `(b)` ERC, long_only | 0.073 | 0.086 | 0.037 | 0.029 | 0.528 / 0.646 / 0.267 / 0.211 |
+| `(c)` blend ERC, long_only | 0.066 | 0.081 | 0.033 | 0.026 | 0.528 / 0.646 / 0.267 / 0.211 |
+| `(c)` blend HRP, long_only | 0.085 | 0.145 | 0.047 | 0.045 | 0.528 / 0.724 / 0.280 / 0.268 |
+
+No regime variant beats its baseline after Holm under any selector. **`(d)` VT vs `w_eq` is borderline**: Holm `p ∈ [0.025, 0.072]` depending on the block / HAC choice; the report states it as borderline, not as a firm rejection.
+
+Approved by the project owner on 2026-12-09 (LW-B).
