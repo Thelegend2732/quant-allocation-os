@@ -15,6 +15,8 @@ import numpy as np
 import numpy.typing as npt
 from pydantic import BaseModel, ConfigDict
 from scipy import stats
+from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.spatial.distance import squareform
 
 from quant_os.core.constants import (
     BOOT_BLOCK_MAX,
@@ -183,20 +185,77 @@ def psr(r_excess: npt.ArrayLike, sr0_daily: float = 0.0) -> float:
     return float(stats.norm.cdf((sr - sr0_daily) * np.sqrt(n - 1) / np.sqrt(den)))
 
 
-def expected_max_sr(sr_daily: npt.ArrayLike) -> float:
-    """``SR_0* = √V[ŜR] ((1 − γ_E) Φ⁻¹(1 − 1/N) + γ_E Φ⁻¹(1 − 1/(N e)))`` over ``N`` distinct trials."""
+def expected_max_sr(sr_daily: npt.ArrayLike, n_trials: float | None = None) -> float:
+    """``SR_0* = √V[ŜR] ((1 − γ_E) Φ⁻¹(1 − 1/N) + γ_E Φ⁻¹(1 − 1/(N e)))``.
+
+    ``V`` is the cross-sectional variance (ddof 1) of the given distinct trials' daily Sharpes;
+    ``N`` defaults to their count (Spec 10) and may be overridden by an effective number of
+    trials (Spec 11 §9.2). ``N ≤ 1`` gives 0.
+    """
     s = np.asarray(sr_daily, dtype=np.float64)
-    n = s.size
-    if n < 2:
+    n = float(s.size if n_trials is None else n_trials)
+    if s.size < 2 or n <= 1.0:
         return 0.0
     v = float(np.var(s, ddof=1))
     return float(np.sqrt(v) * ((1 - EULER_GAMMA) * stats.norm.ppf(1 - 1 / n)
                                + EULER_GAMMA * stats.norm.ppf(1 - 1 / (n * np.e))))
 
 
-def dsr(r_excess: npt.ArrayLike, trial_srs_daily: npt.ArrayLike) -> float:
+def dsr(r_excess: npt.ArrayLike, trial_srs_daily: npt.ArrayLike, n_trials: float | None = None) -> float:
     """Deflated Sharpe ratio: ``PSR(SR_0*)`` with the expected maximum SR of the trials."""
-    return psr(r_excess, expected_max_sr(trial_srs_daily))
+    return psr(r_excess, expected_max_sr(trial_srs_daily, n_trials))
+
+
+def min_trl(r_excess: npt.ArrayLike, sr_star_daily: float = 0.0, alpha: float = 0.05) -> float:
+    """Minimum track record length in daily observations (Bailey & López de Prado 2012).
+
+    ``MinTRL = 1 + (1 − γ3 ŜR + (γ4 − 1)/4 ŜR²) · (Φ⁻¹(1 − α) / (ŜR − SR*))²`` with daily ``ŜR``,
+    skewness ``γ3`` and raw kurtosis ``γ4`` of the excess returns. ``+inf`` when ``ŜR ≤ SR*``.
+    By construction ``PSR(SR*)`` evaluated with ``T = MinTRL`` observations equals ``1 − α``.
+    """
+    x = np.asarray(r_excess, dtype=np.float64)
+    if x.size < 3 or not 0.0 < alpha < 1.0:
+        raise ValueError("min_trl needs ≥ 3 observations and alpha in (0, 1)")
+    sd = x.std(ddof=1)
+    if sd == 0.0:
+        return float("nan")
+    sr = x.mean() / sd
+    if sr <= sr_star_daily:
+        return float("inf")
+    g3 = float(stats.skew(x))
+    g4 = float(stats.kurtosis(x, fisher=False))
+    den = 1.0 - g3 * sr + (g4 - 1.0) / 4.0 * sr**2
+    return float(1.0 + den * (stats.norm.ppf(1.0 - alpha) / (sr - sr_star_daily)) ** 2)
+
+
+def effective_trials(x: npt.ArrayLike, method: str = "distinct", *, cluster_distance: float = 0.2) -> float:
+    """Number of trials ``N`` for the DSR (Spec 11 §9.2) from the ``(T × M)`` distinct-trial matrix.
+
+    * ``distinct`` — ``M``.
+    * ``bailey_ldp`` — ``N̂ = ρ̄ + (1 − ρ̄) M`` (Bailey & López de Prado 2014), ``ρ̄`` = mean
+      off-diagonal correlation.
+    * ``participation`` — ``(Σλ)² / Σλ²`` of the correlation spectrum.
+    * ``clusters`` — average-linkage clusters at distance ``√(½(1 − ρ)) < cluster_distance``.
+    """
+    a = np.asarray(x, dtype=np.float64)
+    m = a.shape[1]
+    if method == "distinct":
+        return float(m)
+    if m < 2:
+        return 1.0
+    corr = np.corrcoef(a, rowvar=False)
+    if method == "bailey_ldp":
+        rho = float((corr.sum() - m) / (m * (m - 1)))
+        return rho + (1.0 - rho) * m
+    if method == "participation":
+        lam = np.clip(np.linalg.eigvalsh(corr), 0.0, None)
+        return float(lam.sum() ** 2 / (lam**2).sum())
+    if method == "clusters":
+        d = np.sqrt(np.clip(0.5 * (1.0 - corr), 0.0, None))
+        np.fill_diagonal(d, 0.0)
+        z = linkage(squareform(d, checks=False), "average")
+        return float(np.unique(fcluster(z, cluster_distance, "distance")).size)
+    raise ValueError(f"unknown method {method!r}")
 
 
 def holm(pvalues: Sequence[float]) -> FloatArray:

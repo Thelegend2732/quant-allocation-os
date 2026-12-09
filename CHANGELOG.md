@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Added (Phase 5, part 2 — overfitting and trading frictions, Spec 11)
+- **Phase 5 CLOSED (2026-12-09).**
+- `specs/11_cpcv_overfitting_slippage.md` approved (Q1–Q11, B1–B3): selection-based CSCV on PIT realized net-excess returns of the 29 distinct trials (S = 16, k = 8, IS-only embargo 21 sessions, whole holding-period blocks so the purge set is empty), DSR at N = 29 with N̂ / N_PR / clusters as diagnostics, MinTRL, linear + volatility-slippage + square-root impact costs with regime multipliers, `open_t1` execution, 36-month walk-forward selection.
+- `quant_os.data.load_ohlcv` / `OHLCVPanel` (raw PIT open/high/low/close/volume/dividend/split, no fill).
+- `quant_os.backtest.cv` (block partition, CSCV splits, CPCV paths, embargo masks, split Sharpes from per-block sufficient statistics), `overfitting` (PBO, logits, degradation, P[OOS loss], Spearman, selection frequency, dominance, CPCV path statistics), `inference.min_trl` / `effective_trials` / `dsr(n_trials=)`, `frictions` (PIT EWMA σ and 20-session dollar ADV, overnight/intraday split, `CostModel`, `trades`, `fill_costs` L/V/I, `apply_fill_costs`, `break_even`, pseudo-session grid for `open_t1`), `selection.walk_forward_selection`.
+- `quant_os.viz.robustness` (8 figures) and `scripts/run_robustness_phase5.py` writing `reports/robustness_phase5.html` and five CSVs (≈ 30 s from the Phase 5 cache).
+- Results (as_of 2026-12-09, net 10 bp): PBO 9.9 % over the 29 distinct trials (the IS winner is 60/40 or SPY in 94 % of splits), 30.9 % over the 25 Phase 4 trials; IS→OOS slope −1.04; CPCV median path Sharpe 0.73 vs 60/40 0.79. DSR at N = 29 reproduces Spec 10 (best Phase 4 trial w_eq 64.7 %). Frictions are second order at 1 bn USD (largest erosion HRP policy (a) −0.08 Sharpe); no dynamic variant beats 60/40 at any cost or AUM. WFS 36 m: Sharpe 0.53 from 2014-01-31, rank 4/30, DSR (N = 30) 46.6 %.
+- Tests: `test_cv.py` (C1–C5), `test_overfitting.py` (P1–P6, path statistics), D1–D2 in `test_performance_metrics.py`, `test_frictions.py` (K1–K6, PIT inputs, Sharpe non-monotonicity counter-example, dirty data), `test_selection.py` (W1–W3), `tests/integration/test_load_ohlcv.py`, `tests/integration/test_robustness_pipeline.py`.
+
 ### Fixed (Spec 04 Rev 2 — detone on a degenerate spectrum)
 - `risk.rmt.detone` now applies a spectral-gap guard: when a preceding denoise found `k < n_markets` signal modes, or `λ_m − λ_{m+1} ≤ DETONE_GAP_TOL·λ_1` (`1e-6`), detoning is skipped (correlation unchanged, `NumericalWarning`, `EstimatorDiagnostics.detone_skipped = "no_market_mode"`, `is_singular = False`). Before, detoning a degenerate spectrum (e.g. `C' = I` after a `k = 0` denoise with `N = 4, T = 30`) removed an arbitrary eigenvector, breaking permutation equivariance (P3) and translation invariance (P8). `detone` returns a `DetoneResult` (`corr`, `skipped`, `gap`).
 - Spec 04 E11 corrected (eigen-projector invariance only for complete eigenspaces); the rare Marčenko–Pastur KDE non-convergence (1/400 random panels) recorded as a follow-up.

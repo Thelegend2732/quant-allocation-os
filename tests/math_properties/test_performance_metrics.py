@@ -268,3 +268,39 @@ def test_segment_max_drawdown_matches_loop(seed: int, k: int) -> None:
     got = segment_max_drawdown(r, seg)
     for s in np.unique(seg):  # oracle loop (test only)
         assert got[s] == pytest.approx(drawdown(r[seg == s]).max(), abs=1e-12)
+
+
+# ---------------------------------------------------------------- Spec 11 §12.3: DSR N choices (D1) and MinTRL (D2)
+from quant_os.backtest.inference import effective_trials, expected_max_sr, min_trl  # noqa: E402
+
+
+def test_d1_effective_trials_and_dsr_monotone_in_n() -> None:
+    rng = np.random.default_rng(0)
+    common = rng.normal(0, 0.01, (2000, 1))
+    indep = rng.normal(0, 0.01, (2000, 8))
+    assert effective_trials(indep, "distinct") == 8.0
+    assert abs(effective_trials(indep, "bailey_ldp") - 8.0) < 0.1  # ρ̄ ≈ 0 ⇒ N̂ ≈ M
+    same = np.repeat(common, 8, axis=1) + rng.normal(0, 1e-9, (2000, 8))
+    assert abs(effective_trials(same, "bailey_ldp") - 1.0) < 1e-3  # ρ̄ ≈ 1 ⇒ N̂ ≈ 1
+    assert effective_trials(same, "clusters") == 1.0 and effective_trials(indep, "clusters") == 8.0
+    assert effective_trials(same, "participation") == pytest.approx(1.0, abs=1e-3)
+    srs = rng.normal(0.03, 0.01, 29)
+    x = rng.normal(0.0006, 0.01, 4000)
+    vals = [dsr(x, srs, n) for n in (2.0, 5.0, 9.0, 29.0, 35.0)]
+    assert all(a > b for a, b in zip(vals, vals[1:], strict=False))  # strictly decreasing in N
+    assert dsr(x, srs) == dsr(x, srs, 29.0)  # default N = distinct count: Spec 10 unchanged
+    assert expected_max_sr(srs, 1.0) == 0.0
+
+
+def test_d2_min_trl_identity_and_limits() -> None:
+    x = np.random.default_rng(3).standard_t(5, 3000) * 0.01 + 0.0008
+    sr = x.mean() / x.std(ddof=1)
+    g3, g4 = stats.skew(x), stats.kurtosis(x, fisher=False)
+    for sr_star, alpha in ((0.0, 0.05), (0.01, 0.05), (0.02, 0.10)):
+        m = min_trl(x, sr_star, alpha)
+        z = (sr - sr_star) * np.sqrt(m - 1) / np.sqrt(1 - g3 * sr + (g4 - 1) / 4 * sr**2)
+        assert stats.norm.cdf(z) == pytest.approx(1 - alpha, abs=1e-10)  # PSR at T = MinTRL is 1 − α
+    assert min_trl(x, sr) == math.inf and min_trl(x, sr + 0.1) == math.inf
+    assert min_trl(x, sr - 1e-3) > min_trl(x, sr - 1e-2)  # → ∞ as ŜR ↓ SR*
+    with pytest.raises(ValueError):
+        min_trl(x[:2])

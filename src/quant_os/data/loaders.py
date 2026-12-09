@@ -12,7 +12,15 @@ from quant_os.core.errors import InsufficientDataError
 from quant_os.core.macro_pit import censor_realtime_end, knowledge_date, long_panel, visible_at
 from quant_os.core.returns import annual_to_daily_rate, total_return_frame
 from quant_os.data import store
-from quant_os.data.models import MacroMode, MacroPanel, ReturnKind, ReturnPanel, RiskFreeSeries
+from quant_os.data.models import (
+    OHLCV_FIELDS,
+    MacroMode,
+    MacroPanel,
+    OHLCVPanel,
+    ReturnKind,
+    ReturnPanel,
+    RiskFreeSeries,
+)
 from quant_os.data.settings import Settings
 
 
@@ -100,6 +108,100 @@ def load_returns(
     values = wide.select(cols).cast(pl.Float64).to_numpy().astype(np.float64, copy=True)
     dates = wide["date"].to_numpy().astype("datetime64[D]")
     return ReturnPanel(dates=dates, columns=cols, values=values, kind=kind)
+
+
+def load_ohlcv(
+    assets: Sequence[str],
+    start: dt.date,
+    end: dt.date,
+    *,
+    as_of: dt.date,
+    fields: Sequence[str] = OHLCV_FIELDS,
+    source: str = "tiingo",
+    settings: Settings | None = None,
+) -> OHLCVPanel:
+    """Raw daily OHLCV, dividends and split factors, point-in-time (Spec 11 §10.1).
+
+    Only observations dated ``<= as_of`` are read and the window is truncated at
+    ``as_of`` (CLAUDE.md rule 3). Values are the vendor's **unadjusted** fields; no
+    forward fill. ``dividend`` (cash per share on the ex-date) is 0 and
+    ``split_factor`` (new shares per old) is 1 on any session with a close and no
+    corporate action, NaN where there is no row.
+
+    Parameters
+    ----------
+    assets : sequence of str
+        Asset ids; column order follows this order.
+    start, end : date
+        Inclusive window.
+    as_of : date
+        Knowledge date (required: the loader exists for PIT backtests).
+    fields : sequence of str
+        Subset of ``OHLCV_FIELDS``.
+
+    Raises
+    ------
+    ValueError
+        Empty/duplicate/unknown assets or fields, ``start > end``.
+    InsufficientDataError
+        No NYSE session in the window.
+    """
+    settings = settings or Settings()
+    cols = tuple(a.strip().upper() for a in assets)
+    flds = tuple(fields)
+    if not cols:
+        raise ValueError("assets must not be empty")
+    if len(set(cols)) != len(cols):
+        raise ValueError(f"duplicate assets in {cols}")
+    bad = sorted(set(flds) - set(OHLCV_FIELDS))
+    if not flds or bad or len(set(flds)) != len(flds):
+        raise ValueError(f"fields must be distinct values of {OHLCV_FIELDS}, got {flds}")
+    if start > end:
+        raise ValueError(f"start {start} is after end {end}")
+    stop = min(end, as_of)
+    con = store.connect(settings.db_path, read_only=True)
+    try:
+        known = set(store.query(con, "SELECT asset_id FROM assets")["asset_id"])
+        unknown = sorted(set(cols) - known)
+        if unknown:
+            raise ValueError(f"unknown assets: {unknown}")
+        sessions = store.sessions_from_db(con)
+        frame = store.query(
+            con,
+            """
+            SELECT date, asset_id, field, max(value) AS value
+            FROM market_observations
+            WHERE source = ? AND date BETWEEN ? AND ? AND date <= ?
+              AND field IN ('open', 'high', 'low', 'close', 'volume', 'dividend', 'split_factor')
+              AND asset_id IN (SELECT unnest(?))
+            GROUP BY date, asset_id, field
+            """,
+            [source, start, stop, as_of, list(cols)],
+        )
+    finally:
+        con.close()
+    window = sessions.filter(sessions.is_between(start, stop)).alias("date").to_frame()
+    if window.height == 0:
+        raise InsufficientDataError(f"no NYSE session between {start} and {stop}")
+    dates = window["date"].to_numpy().astype("datetime64[D]")
+    t_n, n = dates.shape[0], len(cols)
+    cube = {f: np.full((t_n, n), np.nan) for f in OHLCV_FIELDS}
+    if frame.height:
+        d = frame["date"].to_numpy().astype("datetime64[D]")
+        pos = np.searchsorted(dates, d)
+        on_cal = (pos < t_n) & (dates[np.minimum(pos, t_n - 1)] == d)
+        col_ix = {c: j for j, c in enumerate(cols)}
+        aj = np.array([col_ix[a] for a in frame["asset_id"].to_list()])
+        fv = frame["field"].to_numpy()
+        vals = frame["value"].to_numpy().astype(np.float64)
+        for f in OHLCV_FIELDS:  # seven fixed fields (non-temporal)
+            m = on_cal & (fv == f)
+            cube[f][pos[m], aj[m]] = vals[m]
+    has_close = ~np.isnan(cube["close"])
+    cube["dividend"] = np.where(has_close, np.nan_to_num(cube["dividend"], nan=0.0), np.nan)
+    cube["split_factor"] = np.where(has_close, np.nan_to_num(cube["split_factor"], nan=1.0), np.nan)
+    values = np.stack([cube[f] for f in flds]).astype(np.float64)
+    return OHLCVPanel(dates=dates, columns=cols, fields=flds, values=values, as_of=as_of)
 
 
 RISK_FREE_SERIES = "DTB3"

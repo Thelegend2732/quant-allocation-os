@@ -42,9 +42,9 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [ ] Monte Carlo simulation under regime-switching dynamics (GARCH-filtered margins, multi-day ES) — Spec 09
 
 ## Phase 5 — Backtest: Walk-Forward / CPCV with frictions (Specs 10 + 11)
-- [ ] Walk-forward engine over rebalance dates — replay of PIT histories done (Spec 10, 2026-12-09); re-optimizing walk-forward with CPCV in Spec 11
-- [ ] Combinatorial Purged Cross-Validation (CPCV) with purging and embargo
-- [ ] Transaction costs, slippage, turnover penalties — linear costs on drifted turnover done (Spec 10); slippage / per-asset costs in Spec 11
+- [x] Walk-forward engine over rebalance dates — replay of PIT histories (Spec 10) and 36-month walk-forward selection (Spec 11), 2026-12-09
+- [x] Combinatorial Purged Cross-Validation (CPCV) with purging and embargo — CSCV/PBO, CPCV paths, DSR/MinTRL (Spec 11, 2026-12-09)
+- [x] Transaction costs, slippage, turnover penalties — linear costs (Spec 10); per-asset tiers, volatility slippage, square-root impact, regime multipliers, open-of-t+1 execution (Spec 11, 2026-12-09)
 - [x] Performance & risk analytics (Sharpe, Deflated Sharpe, drawdowns, turnover) — Spec 10 (2026-12-09)
 
 ## Phase 6 — Dashboard

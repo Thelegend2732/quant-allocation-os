@@ -48,6 +48,50 @@ class ReturnPanel(BaseModel):
         return self
 
 
+OHLCV_FIELDS: tuple[str, ...] = ("open", "high", "low", "close", "volume", "dividend", "split_factor")
+
+
+class OHLCVPanel(BaseModel):
+    """Raw (unadjusted) daily market fields on the NYSE calendar (Spec 11 §10.1), immutable.
+
+    Attributes
+    ----------
+    dates : numpy.ndarray[datetime64[D]]  shape (T,)
+    columns : tuple[str, ...]             assets, request order
+    fields : tuple[str, ...]              subset of ``OHLCV_FIELDS``, request order
+    values : numpy.ndarray[float64]       shape (F, T, N); NaN where the vendor has no row.
+                                          ``dividend`` is 0 and ``split_factor`` 1 on sessions with a close.
+    as_of : date                          knowledge cut-off (observations dated ``<= as_of``)
+    """
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    dates: np.ndarray
+    columns: tuple[str, ...]
+    fields: tuple[str, ...]
+    values: np.ndarray
+    as_of: dt.date
+
+    @model_validator(mode="after")
+    def _check(self) -> OHLCVPanel:
+        if self.dates.dtype != np.dtype("datetime64[D]") or self.dates.ndim != 1:
+            raise ValueError("dates must be a 1-D datetime64[D] array")
+        if self.values.dtype != np.float64:
+            raise ValueError("values must be float64 (Spec 00 §5)")
+        shape = (len(self.fields), self.dates.shape[0], len(self.columns))
+        if self.values.shape != shape:
+            raise ValueError(f"values shape {self.values.shape} != {shape}")
+        if np.any(np.diff(self.dates.astype(np.int64)) <= 0):
+            raise ValueError("dates must be strictly increasing")
+        self.dates.flags.writeable = False
+        self.values.flags.writeable = False
+        return self
+
+    def field(self, name: str) -> np.ndarray:
+        """``(T, N)`` view of one field."""
+        return self.values[self.fields.index(name)]
+
+
 class IngestionReport(BaseModel):
     """Summary of one ingestion run, mirrored in table ``ingestion_log``."""
 

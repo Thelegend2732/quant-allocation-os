@@ -118,3 +118,28 @@ EPISODES: Final[dict[str, tuple[_dt.date, _dt.date]]] = {  # calendar windows, i
     "2022 inflation shock": (_dt.date(2022, 1, 3), _dt.date(2022, 12, 30)),
     "2025-26 recent": (_dt.date(2025, 1, 2), _dt.date(2026, 12, 9)),
 }
+
+# ---------------------------------------------------------------- Spec 11 (CPCV, overfitting, frictions)
+CSCV_BLOCKS: Final[int] = 16  # S contiguous blocks of whole holding periods (Q2)
+CSCV_TEST: Final[int] = 8  # k test blocks per split; CSCV uses k = S/2
+CV_EMBARGO: Final[int] = 21  # sessions removed from IS after each OOS block (Q3, B2)
+CSCV_SENS_BLOCKS: Final[tuple[int, ...]] = (8, 12, 16, 20)
+CSCV_SENS_EMBARGO: Final[tuple[int, ...]] = (0, 21, 63)
+WFS_LOOKBACK: Final[int] = 3 * TRADING_DAYS  # walk-forward selection trailing window, 36 months (B3)
+WFS_SENS_LOOKBACK: Final[tuple[int, ...]] = (TRADING_DAYS, 3 * TRADING_DAYS, 5 * TRADING_DAYS)
+COST_GRID_BPS_S11: Final[tuple[float, ...]] = (0.0, 5.0, 10.0, 25.0, 50.0)  # per side, uniform (Q7)
+TIER_COSTS_BPS: Final[dict[str, float]] = {  # per-asset half-spread + fees per side (assumption, Q7)
+    "SPY": 2.0, "IEF": 2.0, "SHY": 2.0, "TLT": 2.0, "GLD": 2.0,
+    "EFA": 4.0, "EEM": 4.0, "IWM": 4.0, "LQD": 4.0, "TIP": 4.0, "VNQ": 4.0,
+    "HYG": 8.0, "EMB": 8.0, "DBC": 8.0,
+}
+SLIP_KAPPA_GRID: Final[tuple[float, ...]] = (0.0, 0.02, 0.05, 0.10)  # fraction of daily vol per side (Q8)
+SLIP_KAPPA: Final[float] = 0.05
+SLIP_VOL_HALF_LIFE: Final[int] = 21  # EWMA half-life (sessions) of σ_{i,t}
+SLIP_VOL_MIN_OBS: Final[int] = 21
+IMPACT_Y: Final[float] = 0.5  # square-root law constant
+AUM_GRID: Final[tuple[float, ...]] = (1e7, 1e8, 1e9, 1e10)  # USD
+AUM_HEADLINE: Final[float] = 1e9
+ADV_WINDOW: Final[int] = 20  # trailing sessions of raw dollar volume (B1)
+REGIME_MULT_GRID: Final[tuple[tuple[float, float, float], ...]] = ((1.0, 1.0, 2.0), (1.0, 1.5, 3.0))
+MINTRL_ALPHA: Final[float] = 0.05
