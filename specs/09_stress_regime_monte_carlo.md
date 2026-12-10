@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-10** (Q1–Q14 as proposed; owner precisions P1–P3 and resulting adjustments in §17) |
+| Status | **APPROVED — 2026-12-10** (Q1–Q14 as proposed; owner precisions P1–P3 and resulting adjustments in §17); **Rev 1 (R1–R4) APPROVED — 2026-12-10** |
 | Packages | `quant_os.simulation` (`episodes`, `stress`, `shocks`, `garch`, `regime_mc`, `horizon_risk`), `quant_os.api.stress`, `quant_os.viz.stress`, `scripts/run_stress_phase4.py`; additive `ScenarioSet.kind = "regime_mc"` (Spec 06 Rev 4, §10.3) |
 | Depends on | Spec 00 (conventions: simple returns, log for aggregation, NYSE calendar, `DEFAULT_SEED`), Spec 01 (returns lake), Spec 04 (covariance, EWMA), **Spec 05** (copulas, semiparametric margins, VaR/ES estimators, Kupiec / Christoffersen), Spec 06 (`ScenarioSet`, Mean-CVaR, ES risk budgeting), **Spec 08** (`RegimeState`: `p_{t|t}`, `q_{t+1|t}`, monthly `A`, `filtered_path`; `RegimeMoments`), **Spec 10** (replay engine, Phase 5 cache of PIT weight histories, duplicate clusters, benchmarks) |
 | Delivery | **Phase 4, part 2** — roadmap items 3 (historical stress, hypothetical shocks) and 4 (regime-switching Monte Carlo, GARCH-filtered margins, multi-day ES), plus Spec 05 Q9 (GARCH filtering) and Q10 (multi-day horizons). Closes Phase 4. |
@@ -176,7 +176,7 @@ Standardized residual **vectors** `z_s = (z_{1,s}, …, z_{N,s})` on complete-ca
 σ²_{s+1} = ω + (α + γ1{z_s<0}) σ²_s z²_s + β σ²_s = ω + c_s σ²_s,   c_s = (α + γ1{z_s<0}) z²_s + β
 ```
 
-an **affine recursion with random coefficients** (per asset, driven by the common draw `z_{s*}`), solved in closed form over the path: `σ²_{s} = P_{s}(σ²_1 + ω Σ_{u<s} 1/P_{u+1})` with `P_s = Π_{u<s} c_u` (cumulative products along the time axis, vectorized over paths and assets with `np.cumprod`/`np.cumsum`; computed in log space for stability). Then `ℓ_{i,s} = μ_i + σ_{i,s} z_{i,s}`. Residuals are re-standardized per pool to unit variance (Q6 note). With `γ = α = 0, β → 0` the kernel reduces to an iid bootstrap of regime pools.
+an **affine recursion with random coefficients** (per asset, driven by the common draw `z_{s*}`), solved in closed form over the path: `σ²_{s} = P_{s}(σ²_1 + ω Σ_{u<s} 1/P_{u+1})` with `P_s = Π_{u<s} c_u` (cumulative products along the time axis, vectorized over paths and assets with `np.cumprod`/`np.cumsum`; computed in log space for stability). Then `ℓ_{i,s} = μ_i + σ_{i,s} z_{i,s}`. Residuals are re-standardized per pool to unit **second moment** (`z̃ = z/√E_k[z²]`, Q6 note; Rev 1 R1), so a regime changes dependence and tail shape while the volatility level comes from the GARCH path. **Leverage recalibration (Rev 1 R2):** the QMLE stationarity constraint `α + γ/2 + β < 1` assumes `E[z²1{z<0}] = 1/2`; empirical pools are left-skewed (`κ_k = E_k[z̃²1{z̃<0}] ≈ 0.60–0.64` for SPY), which makes `π_eff > 1` and the simulated variance drift upward over 63 sessions. The simulation therefore uses `γ'_{k,i} = γ_i·(1/2)/κ_{k,i}` (`κ` floored at 0.05), so `α + γ'κ + β = π < 1` in every pool and the variance mean-reverts to `σ̄²`; the raw `π_eff` is still reported. For the `copula` kernel `κ` is taken from the first block's simulated margins. With `γ = α = 0, β → 0` the kernel reduces to an iid bootstrap of regime pools.
 
 ### 7.4 GARCH-filtered copula (Spec 05 Q9)
 
@@ -194,7 +194,7 @@ For each `h ∈ H` and `α ∈ {0.95, 0.99}`, from `M` simulated paths: asset gr
 
 **Decision dates.** `t_k` = the month-ends 2010-12-31 → 2026-10-31 at which every headline portfolio has a PIT weight (Phase 5 cache) and the following month is complete in the lake: **191 months**. Portfolios: the 8 headline portfolios of §3 with the weights `w_{t_k}` each held at `t_k`.
 
-**Re-estimation at each `t_k` (strictly PIT, P2).** (i) GJR-GARCH parameters `θ_{i,k}` of every asset are refitted on its log returns `≤ t_k` (warm start from `θ_{i,k−1}` plus the default start; best likelihood kept); (ii) the residual pools `Z_j` are recomputed by filtering the complete-case history `≤ t_k` with `θ_{·,k}` and labelling sessions with the real-time PIT labels of months `τ ≤ t_k` (§6.2); (iii) `q_{t_k+1|t_k}` is the PIT predicted probability published at `t_k`. Nothing dated after `t_k` enters (L1, §12.6). The loop runs over the 191 refit dates (fits are sequential and not vectorizable; everything inside a month is vectorized).
+**Re-estimation at each `t_k` (strictly PIT, P2).** (i) GJR-GARCH parameters `θ_{i,k}` of every asset are refitted on its log returns `≤ t_k` (warm start from `θ_{i,k−1}` only; the three default starts are used only if the warm-started fit fails or is not certified, and if that also fails `θ_{i,k−1}` is kept and flagged — Rev 1 R3); (ii) the residual pools `Z_j` are recomputed by filtering the complete-case history `≤ t_k` with `θ_{·,k}` and labelling sessions with the real-time PIT labels of months `τ ≤ t_k` (§6.2); (iii) `q_{t_k+1|t_k}` is the PIT predicted probability published at `t_k`. Nothing dated after `t_k` enters (L1, §12.6). The loop runs over the 191 refit dates (fits are sequential and not vectorizable; everything inside a month is vectorized).
 
 **1-day scheme (P1, preferred design).** For every session `s` of the month `(t_k, t_{k+1}]`: the conditional variance `σ²_{i,s|s−1}` is obtained by running the GARCH filter with the **fixed** `θ_{i,k}` through the realized returns up to `s − 1` (one `lfilter` call per asset and month: daily PIT propagation, no refit inside the month); the portfolio weights are the buy-and-hold weights `w̃_{s−1}` drifted from `w_{t_k}` through `s − 1`. The one-day forecast distribution is the exact regime mixture of FHS: support `{μ_i + σ_{i,s|s−1} z_{j,i}}` over pool days `j`, with probability `q_{k'}/|Z_{k'}|` for each day `j` of pool `k'` (no Monte Carlo error at `h = 1`); `VaR`/`ES` come from the weighted version of the Spec 05 tail estimator (§8.3). Realized loss: `−w̃_{s−1}ᵀ r_s`. This yields **≈ 4 000 daily observations** (2011-01 → 2026-11).
 
@@ -208,7 +208,7 @@ The backtest is cached (Parquet under `reports/cache/phase4_stress/`, keyed by `
 
 ### 8.3 Weighted tail estimator
 
-For a discrete distribution with losses `ℓ_j` and probabilities `π_j` (`Σπ_j = 1`), sorted by loss descending with cumulative tail mass `Π_j`: `VaR_α = ℓ_{j*}` with `j* = min{j : Π_j ≥ 1 − α}`; `ES_α = (1/(1−α))[Σ_{j<j*} π_j ℓ_j + (1 − α − Π_{j*−1}) ℓ_{j*}]`. With equal weights it equals Spec 05 `historical_var_es` (test M9).
+For a discrete distribution with losses `ℓ_j` and probabilities `π_j` (`Σπ_j = 1`), sorted by loss descending with cumulative tail mass `Π_j`: `VaR_α = ℓ_{j*}` with `j* = min{j : Π_j > 1 − α}`; `ES_α = (1/(1−α))[Σ_{j<j*} π_j ℓ_j + (1 − α − Π_{j*−1}) ℓ_{j*}]`. With equal weights it equals Spec 05 `historical_var_es` (test M9).
 
 ## 9. Determinism and numerical conventions
 
@@ -425,3 +425,12 @@ Acceptance: all tests green; report reproducible from cache with fixed seed; eve
 | P3 | Variance stationarity `α + γ/2 + β < 1` imposed in the GJR fit (`π ≤ 0.999`, by parametrization); headline Mahalanobis covariance of reverse stress = `21·Σ_stress`. | §5.3, §7.1 |
 
 Resulting adjustments (part of this approval): pool labels are the **real-time PIT labels** `argmax p_{τ|τ}` of the Spec 08 PIT history instead of the in-sample filtered path of the `t` model (P2 makes the two coincide in spirit; the real-time version is the strictly PIT one and avoids an HMM refit per `t_k`); regime moments for the `gaussian` kernel and `Σ_calm/Σ_stress/Σ_mix` use Spec 08 `regime_moments` with the same PIT weights; the 21-day horizon of the backtest is the actual month length `h_k ∈ [19, 23]`; the 1-day forecast is the exact FHS mixture (no MC error); the backtest adds the unconditional-pool and 756-session historical comparisons. Spec 06 Rev 4 (§21 of Spec 06) approved together.
+
+**2026-12-10 — Rev 1 (implementation findings) APPROVED:**
+
+| # | Change | Why | Where |
+|---|---|---|---|
+| R1 | Pools rescaled to unit second moment `1/√E_k[z²]` (not unit variance around the pool mean) | Pool means are not zero (−0.03 to −0.07); the variance recursion uses `z²`, so the second moment is the quantity that must be 1 | §7.3 |
+| R2 | Leverage recalibrated per pool, `γ' = γ·(1/2)/κ_k` | With fitted `γ` the empirical left skew gives `π_eff ≈ 1.00–1.02` (SPY, HYG): simulated SPY vol rose from 28 % to 35 % over 63 sessions and 21-day ES 99 % of 60/40 was 21 %. With `γ'` the vol decays toward its 17 % long-run level and ES 99 % 21d is 17.6 %. Keeps P3 (stationarity) meaningful under FHS | §7.1, §7.3 |
+| R3 | Backtest refits warm-start only, default starts as fallback | Cold 3-start fits cost ≈ 0.6 s/asset; warm-only ≈ 0.05 s, so the 191-month backtest runs in ≈ 10 min instead of ≈ 30 min. | §8.2 |
+| R4 | Duplicate portfolios dropped by identical weights at `t` (39 distinct), not by Spec 10 TE clusters | Stress metrics depend only on today's weights | §3 |
