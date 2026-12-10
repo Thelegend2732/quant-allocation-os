@@ -4,6 +4,22 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-10
+
+First release: Phases 0–6 complete (Specs 00–12). Full suite 1249 passed.
+
+### Added (Phase 6 — Streamlit dashboard and project synthesis, Spec 12)
+- **Phase 6 CLOSED (2026-12-10).**
+- `specs/12_streamlit_dashboard.md` approved (Q1–Q12, O1–O6) with Rev 1 (R1–R6): extra `sigmas_t.npz` keys so the app never opens DuckDB or `.env`, Spec 09 HTML bitwise modulo Plotly UUIDs, `QOS_REPORTS_DIR`, sub-period Z₂ p-value NaN, replay from the decision date, bounded CSV schema inference.
+- Optional extra `dashboard = ["streamlit>=1.68.0"]` (`uv sync --extra dashboard`); the core install is unchanged.
+- `scripts/run_stress_phase4.py --dashboard-cache` (default on) writes `sigmas_t.npz` (Σ set at `t`, evaluation panel, PIT and headline weights, optimizer inputs; 0.6 MB) and `paths_fhs.npz` (10 000 × 63 × 14 FHS log-return paths in `float32`; 33.7 MB) next to the Spec 09 backtest cache. The six Spec 09 CSVs are byte-identical; the HTML differs only in Plotly div UUIDs.
+- `quant_os.api.dashboard`: registry of 30 report CSVs with required columns and producer commands, artifact index (presence, staleness vs the backtest manifest, `as_of` options), schema-validated loaders, fast-lane cache loader with version check.
+- `quant_os.viz.summary` (pure): Page 0 thesis and limitations, eight executive claims C1–C8 recomputed from the CSVs with `confirmed` / `stale` / `missing` / `contradicted` status, standalone synthesis HTML, fast-lane wrappers (custom shock, reverse stress, episode replay, ES term structure, realized replay with costs, sub-period VaR backtest, single-date `allocate` at the cached `t`), PIT view helper, figure builders.
+- `dashboard/` Streamlit app (`uv run streamlit run dashboard/app.py`): Page 0 executive summary, 1 universe & data quality, 2 risk, 3 regimes, 4 allocation comparator, 5 backtest & robustness, 6 stress & Monte Carlo; CSV download per view, HTML reports, synthesis export. Reads only `reports/` (no network, no `.env`).
+- `scripts/export_summary.py` writes `reports/synthesis.html` without the app.
+- Results (as_of 2026-12-09): all eight claims `confirmed`; C8 states that LW-CC + denoise cuts the covariance condition number by 53 % but does not improve its ex-post Frobenius accuracy (0.721 vs 0.706).
+- Tests T1–T11: `tests/integration/test_dashboard_artifacts.py`, `test_dashboard_app.py` (headless `AppTest`, no-network guard), `test_dashboard_reproduction.py` (slow, real artifacts: fast lane reproduces the CSVs, each call ≤ 2 s), `tests/math_properties/test_dashboard_claims.py`, `test_dashboard_fastlane.py`; fixture tree `tests/integration/dashboard_fixture.py`.
+
 ### Added (Phase 4, part 2 — stress testing and regime-switching Monte Carlo, Spec 09)
 - **Phase 4 CLOSED (2026-12-10).**
 - `specs/09_stress_regime_monte_carlo.md` approved (Q1–Q14, P1–P3) with Spec 06 Rev 4 (`ScenarioSet.kind="regime_mc"`); Rev 1 approved: pools rescaled to unit second moment (R1), per-pool leverage recalibration `γ' = γ·½/κ` so simulated variance stays stationary under skewed residuals (R2), warm-start backtest refits (R3), duplicates by identical weights (R4).

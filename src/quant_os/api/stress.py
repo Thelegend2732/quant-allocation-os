@@ -399,3 +399,50 @@ def backtest_summary(path: Path) -> pl.DataFrame:
                          "model": model, "alpha": a, **st.model_dump(),
                          "kupiec_power_2x": kupiec_power(st.n, a)})
     return pl.DataFrame(rows)
+
+
+# ---------------------------------------------------------------- dashboard caches (Spec 12 §7)
+
+DASHBOARD_SIGMAS = "sigmas_t.npz"
+DASHBOARD_PATHS = "paths_fhs.npz"
+
+
+def stress_cache_path(as_of: dt.date, cache_dir: Path = STRESS_CACHE_DIR, *, n_paths: int = MC_PATHS,
+                      seed: int = DEFAULT_SEED) -> Path:
+    """Directory of the Spec 09 caches for ``as_of`` (backtest Parquet and dashboard NPZ)."""
+    return cache_dir / f"{as_of}_{_bt_key(as_of, n_paths, seed)}"
+
+
+def write_dashboard_cache(path: Path, inp: StressInputs, paths: MCPaths, oi: Any) -> tuple[Path, Path]:
+    """Write the two fast-lane caches of Spec 12 §7 (Rev 1 R1 adds the panel and optimizer inputs).
+
+    ``sigmas_t.npz``: ``Σ_stress, Σ_t, Σ_calm, Σ_mix`` (daily simple-return units), assets, ``t``,
+    the evaluation panel (sessions, simple returns, rf) up to ``as_of``, the weights of the
+    distinct portfolios at ``t`` and the historical-scenario optimization inputs at ``t``.
+    ``paths_fhs.npz``: the headline FHS log-return paths ``(M, 63, N)`` as ``float32`` and the
+    simulated monthly regimes.
+    """
+    path.mkdir(parents=True, exist_ok=True)
+    names = list(inp.portfolios)
+    sc = oi.scenarios
+    cc = oi.clustering_corr
+    p1 = path / DASHBOARD_SIGMAS
+    np.savez_compressed(
+        p1, version=np.array(STRESS_CACHE_VERSION), assets=np.array(inp.assets), t=np.array(str(inp.t)),
+        as_of=np.array(str(inp.as_of)),
+        sigma_stress=np.asarray(inp.moments.cov[-1]), sigma_t=np.asarray(inp.sigma_t),
+        sigma_calm=np.asarray(inp.moments.cov[0]), sigma_mix=np.asarray(inp.moments.cov_mix),
+        sessions=inp.sessions.astype("datetime64[D]").astype(np.int64), simple=inp.simple, rf=np.asarray(inp.rf),
+        portfolio_names=np.array(names), portfolio_weights=np.vstack([inp.portfolios[k] for k in names]),
+        headline_names=np.array(list(inp.headline)), headline_weights=np.vstack(list(inp.headline.values())),
+        oi_cov=np.asarray(oi.cov.matrix), oi_cov_assets=np.array(oi.cov.assets), oi_cov_n_obs=oi.cov.n_obs,
+        oi_universe=np.array(oi.universe), oi_corr=np.asarray(cc) if cc is not None else np.zeros((0, 0)),
+        oi_scenarios=np.asarray(sc.values) if sc is not None else np.zeros((0, 0)),
+        oi_scenario_assets=np.array(sc.assets if sc is not None else ()),
+        oi_scenario_n_obs=sc.n_obs if sc is not None else 0,
+        oi_class_assets=np.array(list(oi.asset_classes)), oi_class_names=np.array(list(oi.asset_classes.values())))
+    p2 = path / DASHBOARD_PATHS
+    np.savez(p2, version=np.array(STRESS_CACHE_VERSION), assets=np.array(paths.assets),
+             log_returns=paths.log_returns.astype(np.float32), states=np.asarray(paths.states, dtype=np.int8),
+             seed=paths.seed, kernel=np.array(paths.kernel), regime=np.array(paths.regime))
+    return p1, p2

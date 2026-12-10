@@ -47,6 +47,6 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Transaction costs, slippage, turnover penalties — linear costs (Spec 10); per-asset tiers, volatility slippage, square-root impact, regime multipliers, open-of-t+1 execution (Spec 11, 2026-12-09)
 - [x] Performance & risk analytics (Sharpe, Deflated Sharpe, drawdowns, turnover) — Spec 10 (2026-12-09)
 
-## Phase 6 — Dashboard (Spec 12, to draft)
-- [ ] Streamlit app: universe, risk, regimes, allocations, backtest, stress
-- [ ] Interactive Plotly visuals; export of reports
+## Phase 6 — Dashboard ✅ (CLOSED 2026-12-10, Spec 12 + Rev 1; release v1.0.0)
+- [x] Streamlit app: universe, risk, regimes, allocations, backtest, stress (`dashboard/`, pages 0–6 with a dynamic executive summary)
+- [x] Interactive Plotly visuals; export of reports (CSV per view, HTML reports, one-page `synthesis.html`)

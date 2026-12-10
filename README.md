@@ -6,7 +6,7 @@ Every module is specified before it is written (`specs/`, Spec-First), vectorize
 
 ## Status
 
-**Phases 0–5 closed (Specs 00–11); Phase 6 (Streamlit dashboard) not started.** Full suite: 1191 tests passing (2026-12-10).
+**v1.0.0 — Phases 0–6 closed (Specs 00–12), 2026-12-10.** Full suite: 1249 tests passing.
 
 | Phase | Scope | Specs | Closed |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Every module is specified before it is written (`specs/`, Spec-First), vectorize
 | 3 | Optimizers: ERC and risk budgeting (variance and ES), HRP, HERC, NCO, Min / Mean-CVaR, Black–Litterman, mean-variance, common constraint layer | 06, 07 | 2026-12-08 |
 | 4 | Regimes and stress: 3-state Gaussian HMM on PIT macro + market features, regime-conditional moments; historical episodes, hypothetical shocks, reverse stress, GJR-GARCH-filtered regime-switching Monte Carlo, multi-horizon VaR / ES with PIT backtest | 08, 09 | 2026-12-10 |
 | 5 | Evaluation: replay of PIT weight histories, costs, Ledoit–Wolf Sharpe tests, PSR / DSR, Holm; CSCV / PBO, CPCV paths, MinTRL, slippage and market impact, walk-forward selection | 10, 11 | 2026-12-09 |
-| 6 | Streamlit dashboard | 12 (to draft) | — |
+| 6 | Streamlit dashboard: executive summary with claims recomputed from the artifacts, pages for universe, risk, regimes, allocation, backtest and stress, fast interactive lane (custom shocks, reverse stress, ES, replay, single-date allocation), exports | 12 | 2026-12-10 |
 
 See [ROADMAP.md](ROADMAP.md) for the item-level plan and [CHANGELOG.md](CHANGELOG.md) for results per phase.
 
@@ -55,6 +55,14 @@ Reports (HTML + CSV in `reports/`, git-ignored):
 | `run_stress_phase4.py --as-of 2026-12-09 --cache-only` | `stress_phase4.html` | ≈ 8 min backtest cache, ≈ 1 min from cache |
 
 All scripts are run as `uv run python scripts/<script> ... --out reports/`. The Phase 4 / 5 scripts share the PIT weight cache under `reports/cache/`.
+
+Dashboard (Phase 6, local only; reads `reports/` and never the network or `.env`):
+
+```bash
+uv sync --extra dashboard
+uv run streamlit run dashboard/app.py                   # pages 0–6 at http://localhost:8501
+uv run python scripts/export_summary.py --out reports/  # one-page synthesis.html without the app
+```
 
 Tests:
 

@@ -34,7 +34,9 @@ from quant_os.api.stress import (
     backtest_summary,
     regime_mc_scenarios,
     simulate_all,
+    stress_cache_path,
     stress_inputs,
+    write_dashboard_cache,
 )
 from quant_os.core.constants import (
     HIST_VAR_WINDOW,
@@ -81,6 +83,8 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--rebuild-cache", action="store_true", help="rebuild the Spec 09 backtest cache")
     p.add_argument("--paths", type=int, default=MC_PATHS)
     p.add_argument("--no-backtest", action="store_true")
+    p.add_argument("--dashboard-cache", action=argparse.BooleanOptionalAction, default=True,
+                   help="write sigmas_t.npz and paths_fhs.npz for the Spec 12 dashboard (default on)")
     return p.parse_args(argv)
 
 
@@ -302,6 +306,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915 - linear report
     opt = pl.DataFrame(opt_rows).pivot(on=["allocator", "preset"], index="asset",
                                        values=["historical", "regime_mc"])
     log("optimizer hook done")
+    if args.dashboard_cache:  # Spec 12 §7: fast-lane inputs; does not touch the CSV / HTML outputs
+        dpath = stress_cache_path(inp.as_of, args.stress_cache_dir, n_paths=args.paths)
+        for f in write_dashboard_cache(dpath, inp, sims["fhs"], oi):
+            log(f"  dashboard cache {f} ({f.stat().st_size / 2**20:.1f} MB)")
 
     # ------------------------------------------------------------------ backtest (§8.2)
     bt_html = "<p>Backtest skipped (--no-backtest).</p>"

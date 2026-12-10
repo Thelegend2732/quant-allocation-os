@@ -1,0 +1,14 @@
+# Spec 12 §3: same palette and font as the HTML reports (quant_os.viz.hrp).
+[theme]
+base = "light"
+primaryColor = "#257de0"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f5f5"
+textColor = "#191919"
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
