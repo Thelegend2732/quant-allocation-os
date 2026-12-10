@@ -673,3 +673,13 @@ Additive only (Spec 08 §8.1, §9): with `regime=None` and `policy=None` every r
 | R2 | §10 | `optimization_inputs(..., regime=None, regime_cov="mixture", regime_required=True)`. |
 | R3 | §4.4 | `params["regime"]`, `extras["regime_filtered" / "regime_predicted" / "vt_scale" …]`. |
 | R4 | §10 | `allocation(..., policy=None)`, `allocation_histories(..., regime=None, policy=None)`; `regime_blend` and `vol_target` policies. Closes Q6 (cash sleeve + vol target). |
+
+## 21. Revision 4 — regime Monte Carlo scenarios (APPROVED 2026-12-10, with Spec 09)
+
+Additive only (Spec 09 §10.3, Q14): with the default `scenarios="historical"` every result is bitwise unchanged.
+
+| # | Section | Change |
+|---|---|---|
+| R1 | §4.1 | `ScenarioSet.kind` gains `"regime_mc"`: `M` one-session **simple** returns simulated by Spec 09 (FHS kernel, regime drawn from `q_{t+1|t}`, variance `σ²_{t+1|t}`), `n_obs` = complete-case sessions of the pools, `seed` recorded. |
+| R2 | §4.1 | Scenarios stay **equally weighted**: the regime enters by sampling (`P(row) = q_k/|Z_k|` is realized by drawing the regime first), so no probability field is added and Mean-CVaR, ES risk budgeting and component ES consume it unchanged. |
+| R3 | §10 | `optimization_inputs(..., scenarios="regime_mc")` (opt-in) calls `quant_os.api.stress.regime_mc_scenarios` with the PIT regime history; `n_paths` / `seed` reuse the existing `copula` arguments. No Phase 4/5 history is re-run with it. |
