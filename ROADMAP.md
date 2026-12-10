@@ -2,7 +2,7 @@
 
 Each phase starts with its specs in `specs/` (Spec-First) and ends with green tests and a `CHANGELOG.md` entry.
 
-## Phase 0 — Vertical-slice MVP
+## Phase 0 — Vertical-slice MVP ✅ (closed 2026-12-07, Specs 00 + 01 + 02)
 Goal: prove the full pipeline end to end on a tiny universe.
 - [x] `specs/00_convenciones_globales.md` (global conventions) approved
 - [x] Ingest daily prices for 5 ETFs (SPY, TLT, GLD, EFA, VNQ) into DuckDB
@@ -35,18 +35,18 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Optimizer comparison report (weights, variance vs ES contributions, turnover) — Spec 06
 - [x] Black-Litterman / mean-variance report (prior vs posterior, view impact, frontiers, Michaud stability) — Spec 07
 
-## Phase 4 — HMM Regimes & Stress (Specs 08 + 09) — CLOSED 2026-12-10
+## Phase 4 — HMM Regimes & Stress ✅ (closed 2026-12-10, Specs 08 + 09)
 - [x] Gaussian HMM on PIT macro + market features (own numpy/scipy implementation, `hmmlearn` as dev-only reference), filtered (not smoothed) probabilities only — Spec 08 (done 2026-12-09)
 - [x] Regime-conditional moments feeding the optimizers (Σ_mix, regime-conditional BL prior, `regime_tilt` view, `regime_blend` and vol-target overlay) — Spec 08
 - [x] Historical stress scenarios (8 data-derived episodes incl. 2008, 2020, 2022), hypothetical shocks and reverse stress — Spec 09 (done 2026-12-10)
 - [x] Monte Carlo simulation under regime-switching dynamics (GJR-GARCH-t filtered FHS / Gaussian / t-copula kernels, VaR/ES for 1–63 sessions, PIT backtest) — Spec 09 + Rev 1 (done 2026-12-10)
 
-## Phase 5 — Backtest: Walk-Forward / CPCV with frictions (Specs 10 + 11)
+## Phase 5 — Backtest: Walk-Forward / CPCV with frictions ✅ (closed 2026-12-09, Specs 10 + 11)
 - [x] Walk-forward engine over rebalance dates — replay of PIT histories (Spec 10) and 36-month walk-forward selection (Spec 11), 2026-12-09
 - [x] Combinatorial Purged Cross-Validation (CPCV) with purging and embargo — CSCV/PBO, CPCV paths, DSR/MinTRL (Spec 11, 2026-12-09)
 - [x] Transaction costs, slippage, turnover penalties — linear costs (Spec 10); per-asset tiers, volatility slippage, square-root impact, regime multipliers, open-of-t+1 execution (Spec 11, 2026-12-09)
 - [x] Performance & risk analytics (Sharpe, Deflated Sharpe, drawdowns, turnover) — Spec 10 (2026-12-09)
 
-## Phase 6 — Dashboard
+## Phase 6 — Dashboard (Spec 12, to draft)
 - [ ] Streamlit app: universe, risk, regimes, allocations, backtest, stress
 - [ ] Interactive Plotly visuals; export of reports
