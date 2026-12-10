@@ -135,6 +135,7 @@ class EstimatorDiagnostics(BaseModel):
     condition_final: float
     effective_rank: float
     solver_status: str | None = None
+    mp_certified: bool | None = None  # Spec 04 Rev 3: KDE fit accepted at a certified ABNORMAL stop
 
     @model_validator(mode="after")
     def _freeze(self) -> EstimatorDiagnostics:

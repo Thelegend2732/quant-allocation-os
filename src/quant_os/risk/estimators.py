@@ -145,6 +145,7 @@ def estimate_covariance(
                 "lambda_minus": None if dn.fit is None else dn.fit.lambda_minus,
                 "lambda_plus": None if dn.fit is None else dn.fit.lambda_plus,
                 "solver_status": None if dn.fit is None else dn.fit.status,
+                "mp_certified": None if dn.fit is None or dn.fit.method != "kde" else dn.fit.certified,
             }
         if spec.detone is not None:
             k = fit_kw.get("n_factors") if spec.denoise is not None else None

@@ -304,3 +304,80 @@ def test_d2_min_trl_identity_and_limits() -> None:
     assert min_trl(x, sr - 1e-3) > min_trl(x, sr - 1e-2)  # → ∞ as ŜR ↓ SR*
     with pytest.raises(ValueError):
         min_trl(x[:2])
+
+
+# ---------------------------------------------------------------- Spec 10 Rev 2: block length on the influence function
+from scipy.signal import lfilter  # noqa: E402
+
+from quant_os.backtest.inference import (  # noqa: E402
+    _influence,
+    block_length,
+    influence_block_length,
+    sharpe_diff_hac,
+)
+from quant_os.core.constants import BOOT_BLOCK_MAX, BOOT_BLOCK_MIN  # noqa: E402
+
+
+def _common_vol_pair(seed: int, t: int = 4000) -> tuple[np.ndarray, np.ndarray]:
+    """Two strategies with independent shocks scaled by one persistent volatility (log-AR(1), φ = 0.985)."""
+    rng = np.random.default_rng(seed)
+    sig = 0.01 * np.exp(lfilter([0.15], [1.0, -0.985], rng.normal(size=t)))
+    return sig * rng.normal(size=t) + 0.0003, sig * rng.normal(size=t) + 0.0003
+
+
+def test_lwb_block_is_politis_white_on_psi() -> None:
+    x1, x2 = _common_vol_pair(0)
+    y = np.column_stack([x1, x2, x1**2, x2**2])
+    m = y.mean(0)
+    mu1, mu2, g1, g2 = m
+    s1, s2 = np.sqrt(g1 - mu1**2), np.sqrt(g2 - mu2**2)
+    grad = np.array([g1 / s1**3, -g2 / s2**3, -0.5 * mu1 / s1**3, 0.5 * mu2 / s2**3])
+    psi = (y - m) @ grad
+    np.testing.assert_allclose(_influence(x1, x2), psi, rtol=1e-12)
+    expected = int(np.clip(round(block_length(psi)), BOOT_BLOCK_MIN, BOOT_BLOCK_MAX))
+    assert influence_block_length(x1, x2) == expected
+    assert sharpe_diff_test(x1, x2, reps=50).block == expected  # default selector of the test
+
+
+@hsettings(max_examples=30, deadline=None)
+@given(st.integers(0, 10_000), st.floats(0.0, 0.99), st.integers(60, 2000))
+def test_lwb_block_within_bounds(seed: int, phi: float, t: int) -> None:
+    rng = np.random.default_rng(seed)
+    x1 = lfilter([1.0], [1.0, -phi], rng.normal(0, 0.01, t)) + 0.0005
+    x2 = rng.normal(0, 0.01, t)
+    assert BOOT_BLOCK_MIN <= influence_block_length(x1, x2) <= BOOT_BLOCK_MAX
+
+
+def test_lwb_floor_and_cap() -> None:
+    rng = np.random.default_rng(1)
+    x2 = rng.normal(0, 0.01, 3000)
+    assert influence_block_length(rng.normal(0.0005, 0.01, 3000), x2) == BOOT_BLOCK_MIN  # iid
+    trend = lfilter([1.0], [1.0, -0.995], rng.normal(0, 0.01, 3000))
+    assert influence_block_length(trend, x2) == BOOT_BLOCK_MAX  # near unit root: the cap binds
+    assert influence_block_length(x2, x2) == BOOT_BLOCK_MIN  # ψ ≡ 0
+
+
+def test_lwb_common_volatility_cancels_in_psi() -> None:
+    """Shared volatility clustering inflates the Rev 1 selector (squares), not the block on ψ."""
+    old, new = [], []
+    for s in range(8):  # seeds (non-temporal)
+        x1, x2 = _common_vol_pair(s)
+        old.append(max(block_length(x1), block_length(x2), block_length(x1**2), block_length(x2**2)))
+        new.append(influence_block_length(x1, x2))
+    assert np.median(old) > BOOT_BLOCK_MAX  # the Rev 1 selector would hit the cap
+    assert np.median(new) <= 15
+
+
+def test_lwb_qs_hac_diagnostic() -> None:
+    x1, x2 = _common_vol_pair(2)
+    assert sharpe_diff_hac(x1, x1) == (0.0, 1.0)
+    se, p = sharpe_diff_hac(x1, x2)
+    assert se > 0 and 0.0 <= p <= 1.0
+    # iid normal returns: close to the iid delta-method s.e. of Δ = SR1 − SR2 (independent series)
+    rng = np.random.default_rng(4)
+    a, b = rng.normal(0.0005, 0.01, 20_000), rng.normal(0.0002, 0.01, 20_000)
+    sr = lambda z: z.mean() / z.std()  # noqa: E731
+    iid = np.sqrt((2 + 0.5 * sr(a) ** 2 + 0.5 * sr(b) ** 2) / a.size)
+    assert sharpe_diff_hac(a, b)[0] == pytest.approx(iid, rel=0.1)
+    with pytest.raises(ValueError):
+        sharpe_diff_hac(a[:5], b[:5])

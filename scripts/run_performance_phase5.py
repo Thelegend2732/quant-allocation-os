@@ -39,10 +39,20 @@ from quant_os.api.backtest import (
 )
 from quant_os.backtest.conditional import calibration, episode_table, regime_label_agreement, regime_labels, regime_table
 from quant_os.backtest.costs import break_even_cost
-from quant_os.backtest.inference import duplicate_clusters, dsr, holm, psr, sharpe_diff_test
+from quant_os.backtest.inference import (
+    block_length,
+    duplicate_clusters,
+    dsr,
+    holm,
+    psr,
+    sharpe_diff_hac,
+    sharpe_diff_test,
+)
 from quant_os.backtest.metrics import drawdown, performance_summary, rolling_sharpe_vol, sharpe
 from quant_os.backtest.replay import ReplayResult, WeightSchedule, replay
 from quant_os.core.constants import (
+    BOOT_BLOCK_MAX,
+    BOOT_BLOCK_MIN,
     BOOT_REPS,
     COST_GRID_BPS,
     DUP_TE_TOL,
@@ -234,6 +244,26 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915 - linear report
         for r in tests:
             if r["preset"] == preset and r["duplicate_of_baseline"]:
                 r["p_holm"], r["significant_holm"] = float("nan"), False
+    # Block-length sensitivity (Spec 10 Rev 2 R3): Rev 1 selector (max over levels and squares) capped /
+    # uncapped, headline b on ψ, prewhitened QS HAC. Holm per preset on the same families.
+    sens: dict[str, dict[str, float]] = {}
+    for r in tests:  # ≈ 18 non-duplicate pairs (discrete)
+        if r["duplicate_of_baseline"]:
+            continue
+        x, y = com.excess(r["strategy"]), com.excess(r["baseline"])
+        b_old = max(block_length(x), block_length(y), block_length(x**2), block_length(y**2))
+        b_cap = int(np.clip(round(b_old), BOOT_BLOCK_MIN, BOOT_BLOCK_MAX))
+        b_raw = max(int(round(b_old)), BOOT_BLOCK_MIN)
+        sens[r["strategy"]] = {
+            "b cap 63": b_cap, "p cap 63": sharpe_diff_test(x, y, reps=args.reps, block=b_cap).p_value,
+            "b uncapped": b_raw, "p uncapped": sharpe_diff_test(x, y, reps=args.reps, block=b_raw).p_value,
+            "b ψ": r["block"], "p ψ": r["p_value"], "p QS": sharpe_diff_hac(x, y)[1]}
+    for preset in ("long_only", "policy"):  # two Holm families
+        fam = [r["strategy"] for r in tests if r["preset"] == preset and not r["duplicate_of_baseline"]]
+        for col in ("cap 63", "uncapped", "ψ", "QS"):  # four selectors
+            for lab, ph in zip(fam, holm([sens[f]["p " + col] for f in fam]), strict=True):
+                sens[lab]["Holm " + col] = float(ph)
+    sens_tab = pl.DataFrame([{"strategy": lab, **v} for lab, v in sens.items() if lab.startswith("(d)")])
     reps_ = sorted(set(dup.values()), key=labels_all.index)  # table order
     trial_sr = [float(np.mean(com.excess(r)) / np.std(com.excess(r), ddof=1)) for r in reps_]
     print(f"tests done in {time.perf_counter() - t0:.0f}s; {len(reps_)} distinct trials of {len(labels_all)}")
@@ -432,6 +462,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915 - linear report
              _table(pl.DataFrame(tests).select("strategy", "baseline", "delta_sr", "ci_low", "ci_high", "p_value",
                                                "p_holm", "significant_holm", "duplicate_of_baseline", "block",
                                                "te", "ir", "delta_sr_gross", "break_even_bps")),
+             "<h3>Block-length sensitivity of the borderline pairs (Spec 10 Rev 2)</h3>",
+             "<p>The headline block length is Politis–White on the influence function ψ of the Sharpe difference "
+             "(common volatility cancels). The Rev 1 selector took the maximum over both series and their squares and "
+             "hit the 63-session cap through volatility clustering. Holm per preset on the same families. "
+             "<b>(d) Σ_mix+VT vs w_eq is borderline</b>: its Holm p-value moves across 5 % with the block / HAC "
+             "choice. QS = asymptotic test with a VAR(1)-prewhitened Quadratic-Spectral HAC (diagnostic).</p>",
+             _table(sens_tab),
              "<h2>Net Sharpe by cost level</h2>", _table(cost_tab),
              "<h2>Execution-lag sensitivity</h2>", _table(lag),
              "<h2>Performance by PIT regime (argmax p<sub>t|t</sub> at the decision date, complete months)</h2>",

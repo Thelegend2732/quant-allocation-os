@@ -221,3 +221,90 @@ def test_d7_mp_fit_failure_raises(monkeypatch) -> None:
     monkeypatch.setattr(rmt, "minimize", lambda *a, **k: Failed())
     with pytest.raises(NumericalError, match="did not converge"):
         fit_mp_sigma2(np.linspace(0.5, 2.0, 10), 10.0, method="kde")
+
+
+# ---------------------------------------------------------------- Spec 04 Rev 3: certified MP minimum
+# Correlation eigenvalues of LW-CC on factor_returns(T=297, N=11, seed=1355), q = 27: L-BFGS-B stops
+# with ABNORMAL at a genuine local minimum (forward-difference gradient bias ≫ absolute pgtol).
+MP_REV3_EV = np.array([3.587141286165626, 2.3846243376627636, 0.9549646526757942, 0.8788005058784158,
+                       0.7560643012322875, 0.5994684590923872, 0.5008365815043432, 0.44800520736664384,
+                       0.4115761976441717, 0.3396721569241625, 0.13884631385340304])
+MP_REV3_Q = 27.0
+
+
+def _fake_result(x: float, jac: float, message: str = "ABNORMAL: "):
+    class Res:
+        success = False
+
+    r = Res()
+    r.message, r.x, r.jac = message, np.array([x]), np.array([jac])
+    return r
+
+
+def test_rev3_reproduced_abnormal_is_certified() -> None:
+    ev = MP_REV3_EV
+    fit = fit_mp_sigma2(ev, MP_REV3_Q, method="kde")
+    assert fit.certified and fit.status == "ABNORMAL (certified local minimum)"
+    assert fit.sigma2 == pytest.approx(0.49104, abs=1e-5)
+    f = lambda s: rmt._mp_sse(s, ev, MP_REV3_Q)  # noqa: E731
+    assert f(fit.sigma2 - 1e-4) >= f(fit.sigma2) <= f(fit.sigma2 + 1e-4)
+
+
+def test_rev3_end_to_end_diagnostics() -> None:
+    from quant_os.risk import CovarianceSpec, DenoiseSpec, LedoitWolfSpec, estimate_covariance  # noqa: PLC0415
+
+    spec = CovarianceSpec(base=LedoitWolfSpec(), denoise=DenoiseSpec())
+    d = estimate_covariance(make_window(factor_returns(297, 11, 1355)), spec).diagnostics
+    assert d.mp_certified is True and d.solver_status == "ABNORMAL (certified local minimum)"
+    assert d.mp_sigma2 == pytest.approx(0.49104, abs=1e-5)
+    regular = estimate_covariance(make_window(factor_returns(200, 8, 3)), spec).diagnostics
+    assert regular.mp_certified is False and regular.solver_status.startswith("CONVERGENCE")
+    laloux = estimate_covariance(make_window(factor_returns(200, 8, 3)),
+                                 CovarianceSpec(denoise=DenoiseSpec(mp_fit="laloux"))).diagnostics
+    assert laloux.mp_certified is None
+
+
+def test_rev3_abnormal_off_minimum_still_raises(monkeypatch) -> None:
+    ev = MP_REV3_EV
+    # σ² = 0.30 lies on the descending slope of the objective: not a local minimum.
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(0.30, 0.0))
+    with pytest.raises(NumericalError, match="did not converge"):
+        fit_mp_sigma2(ev, MP_REV3_Q, method="kde")
+
+
+def test_rev3_large_relative_gradient_raises(monkeypatch) -> None:
+    x = 0.4910416277  # the certified minimum, but with a reported gradient that is not small
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(x, 50.0))
+    with pytest.raises(NumericalError):
+        fit_mp_sigma2(MP_REV3_EV, MP_REV3_Q, method="kde")
+
+
+def test_rev3_other_failures_and_missing_gradient_raise(monkeypatch) -> None:
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(0.4910416277, 0.0, "STOP: TOTAL NO. OF ITERATIONS"))
+    with pytest.raises(NumericalError):
+        fit_mp_sigma2(MP_REV3_EV, MP_REV3_Q, method="kde")
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(0.4910416277, np.nan))
+    with pytest.raises(NumericalError):
+        fit_mp_sigma2(MP_REV3_EV, MP_REV3_Q, method="kde")
+
+
+def test_rev3_certificate_at_bound_checks_interior_side_only(monkeypatch) -> None:
+    lo, hi = rmt.MP_SIGMA2_BOUNDS
+    calls: list[float] = []
+    real = rmt._mp_sse
+
+    def spy(s: float, e: np.ndarray, q: float) -> float:
+        calls.append(s)
+        return real(s, e, q)
+
+    # The objective of MP_REV3_EV still decreases at the upper bound (its global minimum on the
+    # domain): a stop there with an outward (negative) gradient is certified from the interior side.
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(hi, -1e6))
+    monkeypatch.setattr(rmt, "_mp_sse", spy)
+    fit = fit_mp_sigma2(MP_REV3_EV, MP_REV3_Q, method="kde")
+    assert fit.certified and fit.sigma2 == hi
+    assert all(lo <= s <= hi for s in calls) and hi - rmt.MP_CERT_STEP in calls
+    # The same outward gradient at the lower bound is not projected away (it points inward).
+    monkeypatch.setattr(rmt, "minimize", lambda *a, **k: _fake_result(lo, -1e6))
+    with pytest.raises(NumericalError):
+        fit_mp_sigma2(MP_REV3_EV, MP_REV3_Q, method="kde")

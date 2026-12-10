@@ -98,6 +98,69 @@ def _hac(y: FloatArray, lag: int) -> FloatArray:
     return psi
 
 
+def _influence(x1: FloatArray, x2: FloatArray) -> FloatArray:
+    """``ψ_t = ∇f(μ̂)ᵀ(y_t − ȳ)`` with ``y_t = (x1, x2, x1², x2²)_t`` (Spec 10 Rev 2 R1)."""
+    y = np.column_stack([x1, x2, x1**2, x2**2])
+    m = y.mean(0)
+    _, grad = _sr_and_grad(m)
+    return (y - m) @ grad
+
+
+def influence_block_length(r1: npt.ArrayLike, r2: npt.ArrayLike) -> int:
+    """Block length of the Ledoit–Wolf test (Spec 10 Rev 2 R1).
+
+    Politis–White on the influence function ``ψ_t`` of the Sharpe difference, whose long-run
+    variance is ``T·se(Δ)²``; rounded and clipped to ``[BOOT_BLOCK_MIN, BOOT_BLOCK_MAX]``.
+    Volatility shared by both series largely cancels in ``ψ``, unlike in ``x1²`` or ``x2²``.
+    """
+    x1, x2 = np.asarray(r1, dtype=np.float64), np.asarray(r2, dtype=np.float64)
+    if x1.shape != x2.shape or x1.ndim != 1:
+        raise ValueError("paired 1-D series of equal length required")
+    b = block_length(_influence(x1, x2))
+    return int(np.clip(round(b), BOOT_BLOCK_MIN, BOOT_BLOCK_MAX))
+
+
+def sharpe_diff_hac(r1: npt.ArrayLike, r2: npt.ArrayLike) -> tuple[float, float]:
+    """Asymptotic Ledoit–Wolf (2008 §3.1) test with a prewhitened QS HAC (Spec 10 Rev 2 R2).
+
+    VAR(1) prewhitening of ``y_t − ȳ``, Quadratic-Spectral kernel on the residuals with the
+    Andrews (1991) AR(1) plug-in bandwidth ``S_T = 1.3221 (α̂(2) T)^{1/5}``, recoloured by
+    ``(I − Â)^{-1}``. Returns ``(se, p)``: daily standard error of ``Δ`` (moment form) and the
+    two-sided normal p-value. Diagnostic only (sensitivity row); identical inputs give ``(0, 1)``.
+    """
+    x1, x2 = np.asarray(r1, dtype=np.float64), np.asarray(r2, dtype=np.float64)
+    if x1.shape != x2.shape or x1.ndim != 1 or x1.size < 10:
+        raise ValueError("paired 1-D series of equal length (≥ 10) required")
+    if np.array_equal(x1, x2):
+        return 0.0, 1.0
+    y = np.column_stack([x1, x2, x1**2, x2**2])
+    n = y.shape[0]
+    m = y.mean(0)
+    d_hat, grad = _sr_and_grad(m)
+    v = y - m
+    a = np.linalg.lstsq(v[:-1], v[1:], rcond=None)[0].T  # v_t = A v_{t−1} + e_t
+    e = v[1:] - v[:-1] @ a.T
+    rho = np.sum(e[1:] * e[:-1], axis=0) / np.sum(e[:-1] ** 2, axis=0)
+    s2 = np.mean((e[1:] - rho * e[:-1]) ** 2, axis=0)
+    alpha2 = np.sum(4 * rho**2 * s2**2 / (1 - rho) ** 8) / np.sum(s2**2 / (1 - rho) ** 4)
+    st = 1.3221 * (alpha2 * (n - 1)) ** 0.2
+    t = e.shape[0]
+    psi = e.T @ e / t
+    max_lag = min(t - 1, int(np.ceil(50 * st)))  # QS weights are negligible beyond 50 S_T
+    for j in range(1, max_lag + 1):  # kernel lags (non-temporal, ≤ 50 S_T)
+        z = 6.0 * np.pi * (j / st) / 5.0
+        w = 25.0 / (12.0 * np.pi**2 * (j / st) ** 2) * (np.sin(z) / z - np.cos(z))
+        g = e[j:].T @ e[:-j] / t
+        psi += w * (g + g.T)
+    ia = np.linalg.inv(np.eye(4) - a)
+    var = float(grad @ (ia @ psi @ ia.T) @ grad) / n
+    if not var > 0.0:
+        return 0.0, 1.0
+    se = math.sqrt(var)
+    p = float(2.0 * stats.norm.sf(abs(float(d_hat)) / se))
+    return se, p
+
+
 class SharpeTest(BaseModel):
     """Result of a Ledoit–Wolf test (annualized Δ and CI)."""
 
@@ -129,8 +192,7 @@ def sharpe_diff_test(r1: npt.ArrayLike, r2: npt.ArrayLike, *, reps: int = BOOT_R
         raise ValueError("non-finite returns")
     n = x1.size
     if block is None:
-        b = max(block_length(x1), block_length(x2), block_length(x1**2), block_length(x2**2))
-        block = int(np.clip(round(b), BOOT_BLOCK_MIN, BOOT_BLOCK_MAX))
+        block = influence_block_length(x1, x2)
     # Annualize and rescale the moment-based (ddof 0) Δ to the ddof-1 Sharpe of Spec 00 §2;
     # the p-value is scale-free.
     ann = math.sqrt(TRADING_DAYS) * math.sqrt((n - 1) / n)

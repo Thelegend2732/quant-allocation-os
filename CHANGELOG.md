@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format based on [Keep a
 
 ## [Unreleased]
 
+### Fixed (numerical maintenance — Spec 10 Rev 2, Spec 04 Rev 3)
+- Ledoit–Wolf ΔSharpe test: the Politis–White block length is now computed on the influence function `ψ_t = ∇f(μ̂)ᵀ(y_t − ȳ)` of the Sharpe difference (`influence_block_length`, floor 5, cap 63). The Rev 1 selector took the maximum over both series and their squares, and volatility clustering in the squares (`b = 60–143`) put all 22 pairs at the 63-session cap; on `ψ` common volatility cancels and `b = 5–16` for most pairs (27–44 for (f)). New diagnostic `sharpe_diff_hac` (VAR(1)-prewhitened QS HAC, Andrews bandwidth) and a block-length sensitivity table in `performance_phase5.html`.
+- Phase 5 p-values updated: still no regime variant beats its baseline after Holm. `(d) Σ_mix+VT` vs `w_eq` is **borderline**: Holm p 0.072 (policy) and 0.045 (long_only) with the new block, within [0.025, 0.092] across selectors (was 0.045 / 0.050 at the cap). WFS 36 m vs 60/40 p 0.251 (b = 52), vs w_eq p 0.995 (b = 22).
+- Marčenko–Pastur KDE fit: an L-BFGS-B `ABNORMAL` stop is accepted only at a certified local minimum (`f(x ± 1e-4) ≥ f(x)` inside the σ² bounds, relative projected gradient ≤ 1e-6); `MPFitResult.certified`, `EstimatorDiagnostics.mp_certified`; any other failure still raises `NumericalError`. Cause: absolute `pgtol` vs a large objective (`f ≈ 3.7e3`), not a bad bracket. Reproduced panel `N = 11, T = 297, seed = 1355` now gives `σ² = 0.49104`. All 502 production KDE fits (251 month-ends) are bitwise unchanged; none is certified.
+
 ### Added (Phase 5, part 2 — overfitting and trading frictions, Spec 11)
 - **Phase 5 CLOSED (2026-12-09).**
 - `specs/11_cpcv_overfitting_slippage.md` approved (Q1–Q11, B1–B3): selection-based CSCV on PIT realized net-excess returns of the 29 distinct trials (S = 16, k = 8, IS-only embargo 21 sessions, whole holding-period blocks so the purge set is empty), DSR at N = 29 with N̂ / N_PR / clusters as diagnostics, MinTRL, linear + volatility-slippage + square-root impact costs with regime multipliers, `open_t1` execution, 36-month walk-forward selection.

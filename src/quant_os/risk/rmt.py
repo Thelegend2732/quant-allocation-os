@@ -7,6 +7,7 @@ References: Marčenko & Pastur (1967); Laloux et al. (1999); López de Prado (20
 from __future__ import annotations
 
 import warnings
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -15,6 +16,8 @@ from scipy.optimize import minimize
 
 from quant_os.core.constants import (
     DETONE_GAP_TOL,
+    MP_CERT_REL_GRAD,
+    MP_CERT_STEP,
     MP_GRID_POINTS,
     MP_SIGMA2_BOUNDS,
     RMT_KDE_BANDWIDTH,
@@ -68,6 +71,7 @@ class MPFitResult(BaseModel):
     lambda_plus: float
     method: str
     status: str
+    certified: bool = False  # Spec 04 Rev 3: ABNORMAL stop accepted at a certified local minimum
 
 
 def _mp_sse(sigma2: float, eigenvalues: FloatArray, q: float) -> float:
@@ -94,20 +98,50 @@ def fit_mp_sigma2(eigenvalues: npt.ArrayLike, q: float, *, method: MPFit = "kde"
     """
     ev = np.asarray(eigenvalues, dtype=np.float64)
     lo_b, hi_b = MP_SIGMA2_BOUNDS
+    certified = False
     if method == "laloux":
         sigma2 = float(np.clip(1.0 - ev.max() / ev.size, lo_b, hi_b))
         status = "closed_form"
     elif method == "kde":
         res = minimize(lambda v: _mp_sse(float(v[0]), ev, q), x0=np.array([0.5]),
                        bounds=((lo_b, hi_b),), method="L-BFGS-B")
-        if not res.success:
-            raise NumericalError(f"Marčenko-Pastur fit did not converge: {res.message}")
         sigma2 = float(res.x[0])
         status = str(res.message)
+        if not res.success:
+            if not _certified_minimum(res, ev, q):
+                raise NumericalError(f"Marčenko-Pastur fit did not converge: {res.message}")
+            status, certified = "ABNORMAL (certified local minimum)", True
     else:
         raise ValueError(f"unknown mp_fit {method!r}")
     lm, lp = marchenko_pastur_bounds(q, sigma2)
-    return MPFitResult(sigma2=sigma2, lambda_minus=lm, lambda_plus=lp, method=method, status=status)
+    return MPFitResult(sigma2=sigma2, lambda_minus=lm, lambda_plus=lp, method=method, status=status,
+                       certified=certified)
+
+
+def _certified_minimum(res: Any, eigenvalues: FloatArray, q: float) -> bool:
+    """Spec 04 Rev 3 R1: accept an L-BFGS-B ``ABNORMAL`` stop only at a certified local minimum.
+
+    (i) ``f(x ± h) ≥ f(x)`` for each side ``x ± h`` inside ``MP_SIGMA2_BOUNDS`` (at a bound only the
+    interior side), ``h = MP_CERT_STEP``; (ii) projected gradient ``|g|·max(x, h) ≤
+    MP_CERT_REL_GRAD·f(x)``, with ``g`` set to 0 at a bound when it points outward.
+    """
+    if not str(res.message).upper().startswith("ABNORMAL"):
+        return False
+    lo_b, hi_b = MP_SIGMA2_BOUNDS
+    x, h = float(res.x[0]), MP_CERT_STEP
+    fx = _mp_sse(x, eigenvalues, q)
+    if not np.isfinite(fx):
+        return False
+    sides = [s for s in (x - h, x + h) if lo_b <= s <= hi_b]  # at most two points (non-temporal)
+    if not sides or any(_mp_sse(s, eigenvalues, q) < fx for s in sides):
+        return False
+    jac = getattr(res, "jac", None)
+    if jac is None or not np.all(np.isfinite(np.asarray(jac, dtype=np.float64))):
+        return False
+    g = float(np.asarray(jac, dtype=np.float64).ravel()[0])
+    if (x <= lo_b and g > 0.0) or (x >= hi_b and g < 0.0):
+        g = 0.0  # outward-pointing gradient at an active bound
+    return abs(g) * max(x, h) <= MP_CERT_REL_GRAD * fx
 
 
 def sorted_eigh(matrix: npt.ArrayLike) -> tuple[FloatArray, FloatArray]:
