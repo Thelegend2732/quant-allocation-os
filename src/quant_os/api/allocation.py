@@ -76,7 +76,7 @@ from quant_os.risk.evaluation import realized_volatility
 from quant_os.risk.margins import fit_margins, simulate_returns
 from quant_os.risk.specs import CovarianceSpec
 
-ScenarioSource = Literal["none", "historical", "copula"]
+ScenarioSource = Literal["none", "historical", "copula", "regime_mc"]  # regime_mc: Spec 06 Rev 4 R3
 AnyReturnSpec = HistoricalMeanSpec | EquilibriumSpec | BlackLittermanSpec
 RF_LOOKBACK = 30  # sessions searched back for the latest known T-bill rate
 
@@ -175,6 +175,10 @@ def _scenarios(assets: Sequence[str], t: dt.date, source: ScenarioSource, window
                on_degenerate: Literal["raise", "exclude"]) -> ScenarioSet | None:
     if source == "none":
         return None
+    if source == "regime_mc":  # Spec 06 Rev 4 R3 (opt-in): Spec 09 FHS scenarios, equally weighted
+        from quant_os.api.stress import regime_mc_scenarios
+
+        return regime_mc_scenarios(t, tuple(assets), n_paths=n_paths, seed=seed, settings=settings)
     lo = shift_sessions(sessions, t, window - 1)
     if source == "historical":
         panel = load_returns(assets, lo, t, kind="simple", as_of=t, settings=settings)

@@ -35,11 +35,11 @@ Goal: prove the full pipeline end to end on a tiny universe.
 - [x] Optimizer comparison report (weights, variance vs ES contributions, turnover) — Spec 06
 - [x] Black-Litterman / mean-variance report (prior vs posterior, view impact, frontiers, Michaud stability) — Spec 07
 
-## Phase 4 — HMM Regimes & Stress (Specs 08 + 09)
+## Phase 4 — HMM Regimes & Stress (Specs 08 + 09) — CLOSED 2026-12-10
 - [x] Gaussian HMM on PIT macro + market features (own numpy/scipy implementation, `hmmlearn` as dev-only reference), filtered (not smoothed) probabilities only — Spec 08 (done 2026-12-09)
 - [x] Regime-conditional moments feeding the optimizers (Σ_mix, regime-conditional BL prior, `regime_tilt` view, `regime_blend` and vol-target overlay) — Spec 08
-- [ ] Historical stress scenarios (2008, 2020, 2022) and hypothetical shocks — Spec 09
-- [ ] Monte Carlo simulation under regime-switching dynamics (GARCH-filtered margins, multi-day ES) — Spec 09
+- [x] Historical stress scenarios (8 data-derived episodes incl. 2008, 2020, 2022), hypothetical shocks and reverse stress — Spec 09 (done 2026-12-10)
+- [x] Monte Carlo simulation under regime-switching dynamics (GJR-GARCH-t filtered FHS / Gaussian / t-copula kernels, VaR/ES for 1–63 sessions, PIT backtest) — Spec 09 + Rev 1 (done 2026-12-10)
 
 ## Phase 5 — Backtest: Walk-Forward / CPCV with frictions (Specs 10 + 11)
 - [x] Walk-forward engine over rebalance dates — replay of PIT histories (Spec 10) and 36-month walk-forward selection (Spec 11), 2026-12-09

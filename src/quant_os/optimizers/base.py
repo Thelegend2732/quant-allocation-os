@@ -47,7 +47,7 @@ class ScenarioSet(BaseModel):
 
     values: np.ndarray
     assets: tuple[str, ...]
-    kind: Literal["historical", "copula"] = "historical"
+    kind: Literal["historical", "copula", "regime_mc"] = "historical"  # regime_mc: Spec 06 Rev 4
     n_obs: int = 0
     seed: int | None = None
     end: dt.date | None = None

@@ -145,3 +145,21 @@ AUM_HEADLINE: Final[float] = 1e9
 ADV_WINDOW: Final[int] = 20  # trailing sessions of raw dollar volume (B1)
 REGIME_MULT_GRID: Final[tuple[tuple[float, float, float], ...]] = ((1.0, 1.0, 2.0), (1.0, 1.5, 3.0))
 MINTRL_ALPHA: Final[float] = 0.05
+
+# ---------------------------------------------------------------- Spec 09 (stress, regime-switching MC)
+MC_PATHS: Final[int] = 10_000  # headline Monte Carlo paths (Q9)
+MC_BLOCK: Final[int] = 1_000  # paths per independent seed block (prefix-stable extension, §9)
+MC_MONTH_SESSIONS: Final[int] = 21  # sessions per simulated regime month (§6.1)
+MC_MIN_POOL: Final[int] = 252  # minimum sessions in a regime residual pool (E9)
+MC_HORIZONS: Final[tuple[int, ...]] = (1, 10, 21, 63)  # sessions (Q7)
+MC_H_MAX: Final[int] = 63
+MC_ALPHAS: Final[tuple[float, ...]] = (0.95, 0.99)
+GARCH_MIN_OBS: Final[int] = 500  # below: EWMA fallback (E8)
+GARCH_INIT_WINDOW: Final[int] = 63  # sessions for σ²_1
+GARCH_PERSIST_MARGIN: Final[float] = 1e-3  # π = α + γ/2 + β ≤ 1 − margin (P3)
+GARCH_NU_BOUNDS: Final[tuple[float, float]] = (2.1, 100.0)
+SHOCK_HORIZON: Final[int] = 21  # sessions (Q4)
+REVERSE_LOSSES: Final[tuple[float, ...]] = (0.10, 0.20)
+Z2_NULL_REPS: Final[int] = 1_000  # Acerbi-Székely null draws (§8.2)
+HIST_VAR_WINDOW: Final[int] = 756  # trailing sessions of the historical reference estimator
+STRESSED_WINDOW: Final[int] = 250  # stressed-ES reference window (§8.1 iii)
