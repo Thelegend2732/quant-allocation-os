@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED — 2026-12-10** (Q1–Q12 as proposed; owner additions in §17) |
+| Status | **APPROVED — 2026-12-10** (Q1–Q12 as proposed; owner additions in §17). Rev 1 (§18, implementation deviations R1–R6) **APPROVED — 2026-12-10** |
 | Packages | `dashboard/` (Streamlit app: `app.py`, `pages/`), `quant_os.api.dashboard` (artifact index and loaders, I/O), `quant_os.viz.summary` (pure summary claims, export and fast-lane wrappers; Q3), reuse of every `quant_os.viz.*` builder |
 | Depends on | Spec 00 (conventions), Specs 01/03 (data lake, DQ report), 02/04/05 (risk), 06/07 (optimizers), 08 (regimes), 09 (stress, Monte Carlo), 10/11 (evaluation); the Phase 4/5 caches under `reports/cache/` and the CSV/HTML reports under `reports/` |
 | Delivery | **Phase 6** — roadmap items 1 (Streamlit app: universe, risk, regimes, allocations, backtest, stress) and 2 (interactive Plotly visuals; export of reports). Closes the project roadmap. |
-| New dependency | `streamlit` (runtime, via `uv add streamlit`; Q1) |
+| New dependency | `streamlit` (optional extra `dashboard`: `uv sync --extra dashboard`; Q1, O3) |
 
 ---
 
@@ -252,3 +252,14 @@ Acceptance: every number on Page 0 traceable and reproduced (T3), no recomputati
 | O4 | Headless `AppTest` tests of pages 0–6 and of the main fast-lane controls inside `pytest` | T9, T11 |
 | O5 | Claim statuses named `confirmed` / `stale` / `missing` / `contradicted` | §5.2, §10.2 |
 | O6 | The `v1.0.0` tag is created on `main` after the final merge | Q12 |
+
+## 18. Revision 1 — implementation deviations (APPROVED — 2026-12-10)
+
+| # | Deviation | Reason | Where |
+|---|---|---|---|
+| R1 | `sigmas_t.npz` also stores the evaluation panel (`sessions`, `simple`, `rf`), the 39 cached PIT portfolio weights plus the 8 headline weights, and the Phase 5 optimizer inputs at `t` (`oi_cov`, `oi_corr`, historical `oi_scenarios`, universe, asset classes). Size 0.6 MB compressed. | §6.2 had episode replay and custom replay read the returns panel from DuckDB, and Q8 needs the optimizer inputs: reading DuckDB would make the app depend on the lake and its settings (`.env`). With these keys the app reads only `reports/` (T8). | §6.2, §7 |
+| R2 | "Spec 09 HTML unchanged (bitwise)" is weakened to **bitwise modulo Plotly div UUIDs**: the six CSVs are byte-identical with and without `--dashboard-cache`; `stress_phase4.html` differs only in the random `<div id>` Plotly generates on every run (identical after normalizing the UUIDs). | Plotly HTML is not byte-deterministic between any two runs, with or without this change. | §7 |
+| R3 | `QOS_REPORTS_DIR` environment variable selects the artifact directory (default `reports/`). | Headless tests (T8, T9, T11) run the app against a synthetic fixture tree. | §10.1, §13 |
+| R4 | Sub-period backtest: the Acerbi–Székely Z₂ p-value is reported as NaN; Kupiec and Christoffersen are recomputed. | The Z₂ null distribution in Spec 09 is simulated for the full backtest only; reusing it for an arbitrary sub-period would be wrong. | §6.2 |
+| R5 | The custom realized replay starts at the first month-end decision inside the chosen window and fills at its t+1 close (Spec 10 convention), so reproducing a CSV row means starting at the decision date before its first return session. | Same engine and timing as Spec 10; stated in the page caption. | §6.2, T3 |
+| R6 | CSV schema inference uses the first 20 000 rows (`SCHEMA_ROWS`) instead of the full file. | Full-file inference took ≈ 7 s on `performance_daily.csv` (32 MB); the bounded scan is ≈ 0.4 s and the schema is still validated (T2). Each page loads only its own tables. | §10.1, §12 |
